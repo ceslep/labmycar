@@ -75,6 +75,18 @@ export function primeraMayuscula(s?: string): string {
 	return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
+/**
+ * Normaliza el género de `paciente.genero` a 'F' | 'M' | '' (sin dato).
+ * En la base conviven "F", "M", "Femenino", "Mujer", "Masculino"…
+ */
+export function generoCodigo(genero?: string | null): 'F' | 'M' | '' {
+	const g = String(genero ?? '').trim().toLowerCase()
+	if (!g) return ''
+	if (g.startsWith('f') || g.includes('femen') || g.includes('mujer')) return 'F'
+	if (g.startsWith('m') || g.includes('mascul') || g.includes('hombre')) return 'M'
+	return ''
+}
+
 /** Pinta un color "r;g;b" del catálogo como css. */
 export function colorRgb(css?: string): string | undefined {
 	if (!css) return undefined
