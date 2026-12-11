@@ -15,12 +15,29 @@ define('FIRMAS_JSON_URL', 'https://mycar.iedeoccidente.com/printphp/firmas.json'
  * @return array|null Array de firmas o null si hay error
  */
 function obtenerFirmas() {
-    $json = @file_get_contents(FIRMAS_JSON_URL);
+    // Prioridad al archivo local (misma copia que administra Configuración -> Firmas):
+    // evita descargar el JSON por HTTP en cada reporte y usa siempre lo recién guardado.
+    $local = __DIR__ . '/firmas.json';
+    $json = null;
+    // Ojo: no usar is_readable() aqui; en algunos servidores devuelve false aunque el
+    // archivo se pueda leer, y entonces se usaba una copia vieja por HTTP.
+    if (file_exists($local)) {
+        $json = @file_get_contents($local);
+    }
+    if (!$json) {
+        $json = @file_get_contents(FIRMAS_JSON_URL);
+    }
     if (!$json) {
         return null;
     }
     $firmas = json_decode($json, true);
     return is_array($firmas) ? $firmas : null;
+}
+
+/** Dia YYYY-MM-DD de un valor del JSON; '' si falta o no es legible. */
+function diaDeFirma($valor) {
+    $t = substr(trim((string)$valor), 0, 10);
+    return preg_match('/^\d{4}-\d{2}-\d{2}$/', $t) ? $t : '';
 }
 
 /**
@@ -35,18 +52,25 @@ function firmaActivaEnFecha($periodos, $fecha) {
         return true; // Sin per¨ªodos = siempre activo
     }
     
-    $fecha = strtotime($fecha);
-    if ($fecha === false) {
-        return true;
+    // Comparar solo el dia: la fecha del reporte puede traer hora
+    // ("2026-04-17 10:30:00") y antes eso impedia coincidir el ultimo dia del periodo.
+    $dia = diaDeFirma($fecha);
+    if ($dia === '') {
+        return false;
     }
     
     foreach ($periodos as $periodo) {
-        $desde = isset($periodo['desde']) ? strtotime($periodo['desde']) : 0;
-        $hasta = isset($periodo['hasta']) && $periodo['hasta'] ? strtotime($periodo['hasta']) : PHP_INT_MAX;
+        // Un extremo vacio o ilegible (p. ej. "...") queda abierto.
+        $desde = diaDeFirma($periodo['desde'] ?? '');
+        $hasta = diaDeFirma($periodo['hasta'] ?? '');
         
-        if ($fecha >= $desde && $fecha <= $hasta) {
-            return true;
+        if ($desde !== '' && $dia < $desde) {
+            continue;
         }
+        if ($hasta !== '' && $dia > $hasta) {
+            continue;
+        }
+        return true;
     }
     return false;
 }
@@ -84,12 +108,14 @@ function obtenerFirmaActiva($fecha_reporte, $bacteriologo_actual = null) {
         }
     }
     
-    // Si no encuentra firma activa, retornar la primera o la actual de BD
+    // Ninguna firma cubre esa fecha: se usa el bacteriologo de la configuracion (BD)
+    // con la firma que mantiene Configuracion (printphp/firma.png), igual que el
+    // reporte del sistema. Antes se mezclaba el nombre de la BD con la imagen de firmas[0].
     return [
         'nombre' => $bacteriologo_actual ?: ($firmas[0]['nombre'] ?? 'Bacteri¨®logo'),
-        'cargo' => $firmas[0]['cargo'] ?? '',
-        'imagen_firma' => $firmas[0]['imagen_firma'] ?? '',
-        'archivo' => $firmas[0]['archivo'] ?? ''
+        'cargo' => '',
+        'imagen_firma' => '',
+        'archivo' => ''
     ];
 }
 
@@ -108,12 +134,24 @@ function obtenerImagenFirma($fecha_reporte, $bacteriologo_actual = null) {
         return $firma['imagen_firma'];
     }
     
-    // Si tiene archivo, construir URL
+    // Archivo del propio directorio (firma.png lo mantiene Configuracion) como data URI:
+    // el PDF no depende del dominio ni de una copia remota del laboratorio.
     if (!empty($firma['archivo'])) {
-        return 'https://mycar.iedeoccidente.com/printphp/' . $firma['archivo'];
+        $ruta = __DIR__ . '/' . basename($firma['archivo']);
+        $bytes = file_exists($ruta) ? @file_get_contents($ruta) : false;
+        if ($bytes) {
+            return 'data:image/png;base64,' . base64_encode($bytes);
+        }
     }
     
-    // Por defecto, imagen legacy
+    // Por defecto, la firma de la configuracion o la legacy, desde el disco local.
+    foreach (['firma.png', 'firma1.png'] as $nombre) {
+        $ruta = __DIR__ . '/' . $nombre;
+        $bytes = file_exists($ruta) ? @file_get_contents($ruta) : false;
+        if ($bytes) {
+            return 'data:image/png;base64,' . base64_encode($bytes);
+        }
+    }
     return 'https://mycar.iedeoccidente.com/printphp/firma1.png';
 }
 

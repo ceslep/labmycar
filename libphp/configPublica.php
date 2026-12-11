@@ -1,10 +1,12 @@
 <?php
 // Configuración pública ligera (nombre, corto y logo) para arranque/login/portal.
 require_once("datos_conexion.php");
+require_once(__DIR__ . '/configuracion_unica.php');
 
-$r = $mysqli->query("SELECT nombreLaboratorio, nombreCorto, urlLogoLaboratorio FROM configuracion ORDER BY id DESC LIMIT 1");
-if ($r && $row = $r->fetch_assoc()) {
-    echo json_encode(["msg" => true, "data" => $row]);
+// Siempre la fila única con id = 1 (normaliza si hubiera duplicados).
+$fila = configuracionFila($mysqli, 'nombreLaboratorio, nombreCorto, urlLogoLaboratorio');
+if ($fila) {
+    echo json_encode(["msg" => true, "data" => $fila]);
 } else {
     echo json_encode(["msg" => false]);
 }

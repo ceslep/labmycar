@@ -1,57 +1,41 @@
 <?php
 require_once("datos_conexion.php");
 require_once('api_guard.php');
+require_once(__DIR__ . '/configuracion_unica.php');
 exigirToken();
 
-$stmt=$mysqli->prepare("select * from configuracion order by id desc limit 1");
-$stmt->execute();
-$result=$stmt->get_result();
-$datas=$result->fetch_assoc();
-$bacteriologo=$datas['bacteriologoLaboratorio'].":T.P. ".$datas['tarjetaPLaboratorio'];
+// Este endpoint guarda SIEMPRE la configuración del laboratorio: una única fila
+// con id = 1 (ver configuracion_unica.php). La tabla NO se toma del cliente.
 
-$allowed=['id','fechahora','tabla','ind','nombreExamen','constant','unidades','bacteriologo','doctor','hora','exportar'];
-$colsAllow=[];
-$resCols=$mysqli->query("DESCRIBE configuracion");
-if($resCols){ while($col=$resCols->fetch_assoc()){ $colsAllow[]=strtolower($col['Field']); } }
-$fields=[];
-$values=[];
-$types="";
-$params=[];
+// Fila vigente (normalizada a id = 1) para los valores derivados/de respaldo.
+$datas = configuracionFila($mysqli, '*');
+$nombreBacteriologo = (string) ($datos->bacteriologoLaboratorio ?? ($datas['bacteriologoLaboratorio'] ?? ''));
+$tarjetaBacteriologo = (string) ($datos->tarjetaPLaboratorio ?? ($datas['tarjetaPLaboratorio'] ?? ''));
+$bacteriologo = $nombreBacteriologo . ":T.P. " . $tarjetaBacteriologo;
 
-foreach ($datos as $key=>$value){
-if(in_array($key,$allowed)) continue;
-if(!in_array(strtolower((string)$key),$colsAllow,true)) continue;
-$fields[]=$key;
-$values[]="?";
-$types.="s";
-$params[]=$value;
+$colsAllow = configuracionColumnas($mysqli);
+$plan = configuracionSqlGuardar($datos, $colsAllow, $bacteriologo);
+
+$ok = false;
+if ($plan) {
+    $stmt2 = $mysqli->prepare($plan['sql']);
+    if ($stmt2) {
+        $stmt2->bind_param($plan['types'], ...$plan['params']);
+        $ok = $stmt2->execute();
+        $stmt2->close();
+    }
 }
 
-// Solo añadir la columna bacteriologo si existe en la tabla.
-if (in_array('bacteriologo', $colsAllow, true)) {
-    $fields[]='bacteriologo';
-    $values[]="?";
-    $types.="s";
-    $params[]=$bacteriologo;
+// Fila única: se descartan los registros que hayan dejado los guardados viejos.
+if ($ok) {
+    $mysqli->query("DELETE FROM configuracion WHERE id <> " . CONFIGURACION_ID);
 }
 
-$fieldStr=implode(",",$fields);
-$valueStr=implode(",",$values);
-$tabla=$datos->tabla;
+$imageData = base64_decode((string) ($datos->urFirmaLaboratorio ?? ''));
+file_put_contents("./printphp/firma.png", $imageData);
+$imageDataP = base64_decode((string) ($datos->urlLogoLaboratorio ?? ''));
+file_put_contents("./printphp/logo.png", $imageDataP);
+file_put_contents("./firma.png", $imageData);
 
-$stmt2=$mysqli->prepare("REPLACE INTO $tabla ($fieldStr) VALUES ($valueStr)");
-$stmt2->bind_param($types,...$params);
-
-$imageData=base64_decode($datos->urFirmaLaboratorio);
-file_put_contents("./printphp/firma.png",$imageData);
-$imageDataP=base64_decode($datos->urlLogoLaboratorio);
-file_put_contents("./printphp/logo.png",$imageDataP);
-file_put_contents("./firma.png",$imageData);
-
-if($stmt2->execute())
-echo json_encode(["msg"=>true]);
-else
-echo json_encode(["msg"=>false]);
-$stmt->close();
-$stmt2->close();
+echo json_encode(["msg" => $ok]);
 $mysqli->close();
