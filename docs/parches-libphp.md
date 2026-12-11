@@ -148,3 +148,40 @@ muestra el selector de entidad por examen en el Panel.
 nombres, teléfono, ciudad o entidad, con "solo con resultados" y estadísticas (visitas, exámenes,
 con resultados, última visita). Equivalente SPA de la acción `consulta_pacientes_resultados` de prt.php.
 > Nota: los nuevos .php deben sincronizarse a `/libphp` con WinSCP para funcionar en producción.
+
+---
+
+## P7 — configuracion: fila única con `id = 1` (integridad de datos)
+
+**Estado**: ✅ **APLICADO**.
+
+**Problema**: `guardarConfiguracion.php` hacía `REPLACE INTO configuracion (...)`, y como la tabla
+tiene la clave única `(nit, nombreLaboratorio)`, cada cambio de NIT/nombre insertaba una fila NUEVA
+(id 2, 3, 4…). La tabla terminaba con varias configuraciones y lo que se leía dependía del orden
+(`ORDER BY id DESC LIMIT 1`): el login, el logo/firma de los reportes y la SPA podían usar datos
+distintos según cuál fuera la última.
+
+**Cambios**:
+
+- `libphp/configuracion_unica.php` (**nuevo**) — centraliza la regla:
+  - `CONFIGURACION_ID = 1`.
+  - `configuracionAsegurarFilaUnica($mysqli)`: si hay más de una fila, conserva **la más reciente**
+    (la que hoy se usa) y borra las demás, renombrándola a `id = 1`. Idempotente y barata cuando ya
+    está bien.
+  - `configuracionFila($mysqli, $columnas)`: lee la fila `id = 1` normalizando antes; si la BD no
+    permite escribir, cae al comportamiento histórico (fila más reciente) en vez de devolver vacío.
+  - `configuracionColumnas()` / `configuracionSqlGuardar()`: arman el guardado
+    `INSERT INTO configuracion (id, ...) VALUES (1, ...) ON DUPLICATE KEY UPDATE ...`, con los nombres
+    de columna reales entre backticks (antes se usaban las claves JSON tal cual).
+- `libphp/guardarConfiguracion.php` — escribe siempre `id = 1` (ignora el `id` del cuerpo), ya no toma
+  la tabla del cliente, y tras guardar ejecuta `DELETE FROM configuracion WHERE id <> 1`.
+- `libphp/getConfiguracion.php` y `libphp/configPublica.php` — leen la fila `id = 1` mediante
+  `configuracionFila()` (se auto-corrige una base con duplicados).
+- `docs/sql/configuracion-fila-unica.sql` — script idempotente para phpMyAdmin, con respaldo
+  (`configuracion_backup_filaunica`) y verificación; deja la BD limpia de una vez.
+- `src/lib/api/laboratorio.ts` — la SPA ahora respeta `msg` del servidor (antes mostraba
+  "guardado correctamente" aunque el guardado hubiera fallado).
+
+**Prueba**: `php tests/php/configuracion_fila_unica.test.php` — reproduce los duplicados del
+comportamiento viejo y comprueba que tras leer y guardar varias veces solo queda la fila `id = 1`
+con los últimos datos. Necesita un MySQL local (crea y borra su propia base `labmycar_cfg_test`).

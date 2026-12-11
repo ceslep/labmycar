@@ -45,8 +45,21 @@ Prioridad: P0 seguridad → P1 integridad de datos → P2 rendimiento → P3 con
    desmarcan.
    - Acción: preservar `realizado='S'` (solo reemplazar los pendientes) — parche P1 documentado.
 7. **`guardarConfiguracion.php`: fila única** — REPLACE acumula filas nuevas con cada guardado.
-   - Acción: `UPDATE configuracion WHERE id=(última)` y si no existe INSERT; agregar índice único
-     para impedir duplicados.
+   - ✅ **APLICADO**: la configuración se guarda siempre como **una sola fila con `id = 1`**.
+     - `libphp/configuracion_unica.php` (nuevo) centraliza la regla: `configuracionAsegurarFilaUnica()`
+       (normaliza: conserva la fila más reciente y borra el resto), `configuracionFila()`
+       (lectura normalizada, con respaldo si la BD no se puede escribir) y `configuracionSqlGuardar()`
+       (arma el `INSERT ... ON DUPLICATE KEY UPDATE` con `id = 1`).
+     - `guardarConfiguracion.php` ya no usa `REPLACE INTO` ni acepta la tabla del cliente: escribe
+       `id = 1` (ignora cualquier `id` del cuerpo) y después borra las filas con `id <> 1`.
+     - `getConfiguracion.php` y `configPublica.php` leen la fila `id = 1` y normalizan antes, así una
+       base con duplicados se corrige sola en la primera carga. El resto de lecturas
+       (`ORDER BY id DESC LIMIT 1` en login, `api_guard`, reportes) siguen siendo equivalentes
+       porque ya solo existe la fila 1.
+     - Script manual para phpMyAdmin: `docs/sql/configuracion-fila-unica.sql` (idempotente, con respaldo).
+     - Prueba: `php tests/php/configuracion_fila_unica.test.php` (require MySQL local; crea y borra su base).
+     - Además, la SPA comprueba `msg` al guardar (`src/lib/api/laboratorio.ts`), así un fallo del
+       servidor ya no muestra "Configuración guardada correctamente".
 8. **`guardarExamen.php`: conservar metadatos y claves** — REPLACE genérico por columnas enviadas;
    añadir `ind`/clave a la lista de exclusión ya está; falta garantizar por tabla una clave única
    `(identificacion, fecha[, examen])` + UPSERT en vez de insertar duplicados en tablas sin índice
@@ -56,7 +69,8 @@ Prioridad: P0 seguridad → P1 integridad de datos → P2 rendimiento → P3 con
      `(codexamen, identificacion, fecha)`.
    - Detalle: único `(identificacion, fecha[, examen])` en parcialOrina/coprologico/frotis/perfil/
      hemogramaRayto/examen_tipo_1/2.
-   - `configuracion`: fila única.
+   - `configuracion`: fila única con `id = 1` — ✅ APLICADO (ver punto 7 y
+     `docs/sql/configuracion-fila-unica.sql`).
    - `paciente`: índice `identificacion` único (nombre natural ya usado como clave lógica).
 
 ## P2 — Rendimiento
@@ -160,12 +174,34 @@ Prioridad: P0 seguridad → P1 integridad de datos → P2 rendimiento → P3 con
 
 ## Estado de ejecución (SPA principal, legado retirado)
 - ✅ P0.1 whitelist de columnas (guardarExamen/procedimiento/configuración) · P0.2 token HMAC en 13+ endpoints (`api_guard.php`, `login.php`) · P0.4 errores genéricos en guardados.
-- ✅ P1.5 savePaciente pendiente de cambio → ver nota; P1.6 guardarExamenes preserva Realizados · P1.7 config única pendiente de cambio (ver nota) · P1.9 utilidad `migracion_indices.php` (dedupe + índices únicos, idempotente, botón Admin).
+- ✅ P1.5 savePaciente pendiente de cambio → ver nota; P1.6 guardarExamenes preserva Realizados · P1.7 config única **aplicada** (fila `id = 1`, ver punto 7) · P1.9 utilidad `migracion_indices.php` (dedupe + índices únicos, idempotente, botón Admin).
 - ✅ P2 límites: global deshabilitado, ORDER BY pacientes, `configPublica.php`, salud con ventana de fechas, `[]` en getExamenesFecha/getSeleccionados/busquedaExamenes.
 - ✅ P3 cabeceras CORS/OPTIONS centralizadas en api_guard; errores `no_autorizado` uniformes.
 - ✅ P4 rate-limit portal (30/min/IP) y `eliminarExamen.php` reescrito (tablas fijas, sin `DELETE FROM ?`).
+- ✅ Firmas de bacteriólogos (tab Configuración → Firmas): `printphp/guardarFirmas.php` ahora exige token y
+  valida periodos sin solapes (`printphp/firmas_validacion.php`).
+- ✅ **Firma equivocada en los reportes (corregido)**: `configuracion_bacteriologos.php` leía por HTTP la copia
+  remota `https://…/printphp/firmas.json` (vieja, con `"hasta": "..."`), no la que guarda el tab. Ahora lee
+  siempre el `firmas.json` **local** del propio directorio (sin `is_readable()`, que devolvía false), compara
+  **solo por día** (una fecha con hora no cuadraba con el último día del periodo), trata un extremo vacío o
+  ilegible como periodo abierto y, si ninguna firma cubre la fecha, usa el bacteriólogo de la BD con la firma
+  de Configuración (`printphp/firma.png`) en vez de mezclar el nombre de la BD con la imagen de `firmas[0]`.
+  El criterio es idéntico al del sistema (`src/lib/reportes/firma.ts`). `getFirmas.php` responde `no-store`.
 
 **Pendiente/notas**
-- P1.5 y P1.7 (UPDATE paciente / config fila única): aún con REPLACE en producción; la SPA conserva columnas al editar porque el servidor solo recibe las 8… aplicar cuando se decida (requiere probar con la SPA).
+- P1.5 (UPDATE paciente en vez de REPLACE): aún con REPLACE en producción; la SPA conserva columnas al editar porque el servidor solo recibe las 8… aplicar cuando se decida (requiere probar con la SPA).
 - Retiro del legado web (prt.php, admin.php, mycarweb, paciente.html) y limpieza de variantes muertas en `printphp/`: decidir y ejecutar tras validar la SPA en producción.
 - `printphp/*` sigue usándose para URLs compartidas por WhatsApp y la vista “PDF servidor” (opcional migrar después).
+
+---
+
+## Scripts SQL de mantenimiento (`docs/sql/`)
+
+Se ejecutan a mano en phpMyAdmin; son idempotentes y hacen respaldo o comprobaciones antes de borrar.
+
+| Script | Para qué |
+| --- | --- |
+| `configuracion-fila-unica.sql` | Deja `configuracion` con una sola fila `id = 1` (conserva la más reciente, respalda en `configuracion_backup_filaunica`). |
+| `archivar-pendientes-antes-2026-06-01.sql` | Mueve a `examenes_pendientes_archivo` los exámenes pendientes anteriores al 01/06/2026 y los borra de `examenes`, para que dejen de informarse como pendientes (Panel, Admin, Entidades, Resultados, Insumos y ficha del paciente). El corte va **literal** en cada consulta (no `@variables`): una variable sin definir vale NULL y `fecha < NULL` no devuelve filas. |
+| `diagnostico-pendientes.sql` | Solo lectura: totales, valores de `realizado`, pendientes por mes, cuántos se archivarían y si la tabla de archivo ya existe. Sirve para saber por qué una consulta de pendientes sale vacía. |
+| `reparar-realizado-con-resultados.sql` | Repara `examenes.realizado` cuando el resultado SÍ está guardado en la tabla de detalle (el paso `updateExamen.php` no se ejecutó): muestra, respalda en `examenes_realizado_backup` y marca `realizado='S'`. Empareja tipo 1/2/3/4/5/7 por `identificacion+fecha+examen` y parcialOrina/coprologico/hemogramaRayto/frotisVaginal/perfilLipidico por visita (`procedimientos.tabla`/`tipo`). Incluye bloque opcional para los ya archivados. |
