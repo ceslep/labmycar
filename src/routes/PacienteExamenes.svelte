@@ -20,9 +20,10 @@
 	import type { Examen, Paciente } from '../lib/models/models'
 	import { nombreCompletoPaciente, examenRealizado } from '../lib/models/models'
 	import { navigate } from '../lib/router.svelte'
-	import { calcularEdad, formatearFechaMedia } from '../lib/utils/format'
+	import { calcularEdad, formatearFechaMedia, hoyISO, sumarDiasISO } from '../lib/utils/format'
 	import { conImprimiendo } from '../lib/stores/imprimiendo.svelte'
 import { toast } from '../lib/stores/toast.svelte'
+	import { iconoGenero } from '../lib/ui/genero'
 	import Icon from '../lib/ui/Icon.svelte'
 	import Loader from '../lib/ui/Loader.svelte'
 	import EmptyState from '../lib/ui/EmptyState.svelte'
@@ -48,6 +49,37 @@ import { toast } from '../lib/stores/toast.svelte'
 		realizados: examenes.filter((e) => examenRealizado(e)).length,
 		visitas: new Set(examenes.map((e) => e.fecha ?? '')).size
 	})
+
+	/** Días hacia atrás que se consideran "recientes" para destacar pendientes. */
+	const DIAS_PENDIENTES_RECIENTES = 8
+
+	/**
+	 * Pendientes del día actual o de máximo 8 días antes (también los programados a futuro),
+	 * ordenados del más reciente al más antiguo para mostrarlos antes de las gráficas.
+	 */
+	const pendientesRecientes = $derived(
+		examenes
+			.filter(
+				(e) =>
+					!examenRealizado(e) &&
+					!!e.fecha &&
+					e.fecha >= sumarDiasISO(hoyISO(), -DIAS_PENDIENTES_RECIENTES)
+			)
+			.sort((a, b) => (b.fecha ?? '').localeCompare(a.fecha ?? ''))
+	)
+
+	/** Etiqueta relativa corta: Hoy, Ayer, Hace N días, Programado. */
+	function etiquetaRelativa(fecha?: string): string {
+		if (!fecha) return ''
+		if (fecha === hoyISO()) return 'Hoy'
+		if (fecha === sumarDiasISO(hoyISO(), -1)) return 'Ayer'
+		const dias = Math.round(
+			(new Date(hoyISO() + 'T00:00:00').getTime() - new Date(fecha + 'T00:00:00').getTime()) /
+				86400000
+		)
+		if (dias > 1) return `Hace ${dias} días`
+		return 'Programado'
+	}
 
 	async function cargar() {
 		cargando = true
@@ -135,7 +167,7 @@ import { toast } from '../lib/stores/toast.svelte'
 </script>
 
 <Page
-	thing="medical-report"
+	thing={paciente ? iconoGenero(paciente.genero).thing : 'medical-report'}
 	titulo={paciente ? nombreCompletoPaciente(paciente) : 'Consultando paciente…'}
 	subtitulo={paciente ? `${paciente.identificacion ?? ''}${paciente.fecnac ? ` · ${calcularEdad(paciente.fecnac)}` : ''}` : ''}
 >
@@ -184,6 +216,57 @@ import { toast } from '../lib/stores/toast.svelte'
 				<p class="text-[10px] font-bold uppercase tracking-wide text-emerald-600/80">Emitidos</p>
 			</div>
 		</div>
+		{#if pendientesRecientes.length > 0}
+			<div class="mb-4 rounded-2xl border border-amber-200 bg-amber-50/70 p-3 sm:p-4">
+				<div class="mb-3 flex items-center gap-2.5">
+					<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-400/25 text-amber-700">
+						<Icon nombre="reloj" tam={16} />
+					</span>
+					<div class="min-w-0 flex-1">
+						<p class="text-sm font-extrabold text-amber-900">Pendientes recientes</p>
+						<p class="text-[11px] font-semibold text-amber-700/80">
+							Del día actual o hasta {DIAS_PENDIENTES_RECIENTES} días atrás
+						</p>
+					</div>
+					<span class="rounded-full bg-amber-400/25 px-2.5 py-1 text-[11px] font-extrabold text-amber-700">
+						{pendientesRecientes.length}
+					</span>
+				</div>
+				<div class="space-y-2">
+					{#each pendientesRecientes as e (e.ind ?? `${e.codexamen}-${e.fecha}`)}
+						<HoverCard onclick={() => abrirRegistro(e)}>
+							<div class="flex items-center gap-2.5 px-3 py-2.5 sm:gap-3.5">
+								<Thing
+									nombre={thingExamen(e.tipo)}
+									tam={32}
+									filtro={e.tipo === '3' ? FILTRO_AMARILLO : ''}
+									clase="shrink-0 drop-shadow-sm"
+								/>
+								<div class="min-w-0 flex-1">
+									<p class="truncate text-sm font-bold text-neutral-800">{e.examen ?? 'Examen'}</p>
+									<p class="truncate text-[12px] text-neutral-500">
+										<span class="font-semibold text-amber-700">{etiquetaRelativa(e.fecha)}</span>
+										· {formatearFechaMedia(e.fecha)}
+										{#if e.entidad} · {e.entidad}{/if}
+									</p>
+								</div>
+								<StatusPill texto="Pendiente" icono="reloj" color="amber" />
+								<button
+									class="rounded-lg p-2 text-neutral-400 transition hover:bg-neutral-100 hover:text-brand"
+									title="Registrar resultados"
+									onclick={(ev) => {
+										ev.stopPropagation()
+										abrirRegistro(e)
+									}}
+								>
+									<Icon nombre="siguiente" tam={16} />
+								</button>
+							</div>
+						</HoverCard>
+					{/each}
+				</div>
+			</div>
+		{/if}
 		{#if examenes.some((e) => examenRealizado(e))}
 			<div class="mb-4">
 				<AnalisisSaludCard examenes={examenes} genero={paciente?.genero} titulo="Análisis de salud del paciente" />

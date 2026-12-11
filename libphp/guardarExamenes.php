@@ -11,6 +11,11 @@ if (empty($identificacion) || empty($fecha)) {
     exit;
 }
 
+// Entidad con la que se asignan los exámenes ('' = sin entidad → NULL).
+$entidad = trim((string)($datos->entidad ?? ''));
+// Opcional: aplicar también la entidad a los exámenes ya emitidos de esa fecha.
+$aplicar_realizados = ((string)($datos->aplicar_realizados ?? '0')) === '1';
+
 // Lista de códigos seleccionados (sin duplicados ni vacíos).
 $cods = [];
 $Examenes = json_decode($datos->examenes ?? '[]');
@@ -58,7 +63,8 @@ if (!$stDel->execute()) {
 $stDel->close();
 
 // 3) Inserta un pendiente por cada examen seleccionado que no esté ya emitido.
-$stIns = $mysqli->prepare("INSERT INTO examenes (codexamen, identificacion, fecha) VALUES (?,?,?)");
+//    La entidad se guarda en el registro de examen (NULL si viene vacía).
+$stIns = $mysqli->prepare("INSERT INTO examenes (codexamen, identificacion, fecha, entidad) VALUES (?,?,?,NULLIF(?,''))");
 if (!$stIns) {
     echo json_encode(["msg" => false, "error" => $mysqli->error]);
     $mysqli->close();
@@ -67,7 +73,7 @@ if (!$stIns) {
 $insertados = 0;
 foreach ($cods as $code) {
     if (isset($hayS[$code])) continue; // ya emitido: se conserva tal cual
-    $stIns->bind_param("sss", $code, $identificacion, $fecha);
+    $stIns->bind_param("ssss", $code, $identificacion, $fecha, $entidad);
     if (!$stIns->execute()) {
         echo json_encode(["msg" => false, "error" => $stIns->error]);
         $stIns->close();
@@ -78,5 +84,17 @@ foreach ($cods as $code) {
 }
 $stIns->close();
 
-echo json_encode(["msg" => true, "guardados" => $insertados]);
+// 4) Opcional: misma entidad para los ya emitidos de esa fecha (los exámenes
+//    realizados no se borran ni se reinsertan, así que se actualizan aparte).
+$actualizados = 0;
+if ($aplicar_realizados) {
+    $stUpd = $mysqli->prepare("UPDATE examenes SET entidad=NULLIF(?,'') WHERE identificacion=? AND fecha=? AND realizado='S'");
+    if ($stUpd) {
+        $stUpd->bind_param("sss", $entidad, $identificacion, $fecha);
+        if ($stUpd->execute()) $actualizados = $stUpd->affected_rows;
+        $stUpd->close();
+    }
+}
+
+echo json_encode(["msg" => true, "guardados" => $insertados, "realizados_actualizados" => $actualizados, "entidad" => $entidad]);
 $mysqli->close();

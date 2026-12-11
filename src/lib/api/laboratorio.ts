@@ -27,9 +27,19 @@ export { probarServidor }
 // Configuración
 // ---------------------------------------------------------------------------
 
+/**
+ * Configuración completa del laboratorio.
+ * No lanza: `http()` rechaza cuando el servidor no responde o la sesión venció
+ * y aquí null significa "sin datos" (todos los llamadores ya usan `config ?? {}`
+ * o muestran su propio aviso), evitando rechazos no capturados en onMount.
+ */
 export async function getConfiguracion(): Promise<Configuracion | null> {
-	const r = await http<EnvolturaConfiguracion>('getConfiguracion.php')
-	return r?.msg && r.data ? r.data : null
+	try {
+		const r = await http<EnvolturaConfiguracion>('getConfiguracion.php')
+		return r?.msg && r.data ? r.data : null
+	} catch {
+		return null
+	}
 }
 
 /** Configuración ligera (nombre/corto/logo) para arranque y portal. */
@@ -42,25 +52,35 @@ export async function getConfiguracionPublica(): Promise<Configuracion | null> {
 	}
 }
 
-/** Autenticación: devuelve el token si la clave (T.P.) es correcta. */
+/** Autenticación: usuario = nombre corto del laboratorio, clave = T.P. configurada. */
 export interface LoginRespuesta {
 	msg?: boolean
 	token?: string
 	nombre?: string
 }
 
-export async function loginApi(clave: string): Promise<LoginRespuesta | null> {
+export async function loginApi(usuario: string, clave: string): Promise<LoginRespuesta | null> {
 	try {
-		return (await http<LoginRespuesta>('login.php', { method: 'POST', body: { clave } })) ?? null
+		return (await http<LoginRespuesta>('login.php', { method: 'POST', body: { usuario, clave } })) ?? null
 	} catch {
 		return null
 	}
 }
 
+/**
+ * Guarda la configuración del laboratorio.
+ * El servidor la escribe SIEMPRE como fila única con `id = 1`
+ * (libphp/configuracion_unica.php): aquí no se envía el id.
+ */
 export async function guardarConfiguracion(cfg: Configuracion): Promise<boolean> {
 	try {
-		await http('guardarConfiguracion.php', { method: 'POST', body: { ...cfg, tabla: 'configuracion' } })
-		return true
+		const r = await http<{ msg?: boolean }>('guardarConfiguracion.php', {
+			method: 'POST',
+			body: { ...cfg, tabla: 'configuracion' }
+		})
+		// El servidor responde {msg:false} si no pudo escribir: no se debe
+		// mostrar "guardado correctamente" en ese caso.
+		return r?.msg !== false
 	} catch {
 		return false
 	}
@@ -511,10 +531,17 @@ export async function getSeleccionados(identificacion: string, fecha: string): P
 	}
 }
 
+/**
+ * Asigna (reemplaza) los exámenes de un paciente en una fecha.
+ * `entidad` se guarda en cada registro de `examenes` ('' = sin entidad) y
+ * `aplicarRealizados` la extiende también a los ya emitidos de esa fecha.
+ */
 export async function guardarExamenes(
 	procedimientos: Procedimiento[],
 	identificacion: string,
-	fecha: string
+	fecha: string,
+	entidad = '',
+	aplicarRealizados = false
 ): Promise<boolean> {
 	try {
 		const r = await http<RespMsg>('guardarExamenes.php', {
@@ -522,7 +549,9 @@ export async function guardarExamenes(
 			body: {
 				examenes: payloadGuardarExamenes(procedimientos),
 				identificacion,
-				fecha
+				fecha,
+				entidad,
+				aplicar_realizados: aplicarRealizados ? '1' : '0'
 			}
 		})
 		return msgEsOk(r)

@@ -20,6 +20,9 @@ function esc(s: unknown): string {
 		.replace(/"/g, '&quot;')
 }
 
+// Piezas reutilizables por otros informes (p. ej. entidades.ts).
+export { esc, css as cssReporte }
+
 function css(): string {
 	return `
 * { box-sizing: border-box; }
@@ -59,6 +62,22 @@ table.detalle th { background: #0a7cff; color: #ffffff; text-align: left; font-s
 .ref-bloque table.ref-tabla thead th { background: #eef0fa; color: #0a7cff; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; }
 .ref-bloque table.ref-tabla tbody tr:nth-child(even) td { background: #f7f8fc; }
 .ref-bloque pre { margin: 0; font-family: inherit; font-size: 10px; white-space: pre-wrap; color: #3f4451; }
+
+/* Reporte conjunto (todos los exámenes del paciente): el documento fluye de forma
+   continua y NO se fuerza un salto de página por examen (antes cada examen —y la
+   firma— salían en hojas separadas, con una hoja casi vacía al final). Varios
+   exámenes comparten hoja; solo se evita partir una fila o el bloque de firma. */
+.reporte-conjunto { display: block; }
+.examen { margin: 0 0 13px; }
+.examen + .examen { border-top: 1px dashed #c3c7d2; padding-top: 11px; }
+.examen .titulo { break-after: avoid; page-break-after: avoid; }
+.examen .subtitulo { break-after: avoid; page-break-after: avoid; }
+.examen table.detalle tr,
+.examen .obs-bloque,
+.examen .ref-bloque { break-inside: avoid; page-break-inside: avoid; }
+table.detalle thead { display: table-header-group; }
+table.detalle tr.grupo { break-after: avoid; page-break-after: avoid; }
+.pie { break-inside: avoid; page-break-inside: avoid; }
 `
 }
 
@@ -71,7 +90,8 @@ interface DatosReporte {
 	fila?: Record<string, unknown> | null
 }
 
-function cabeceraHtml(config: Configuracion): string {
+/** Cabecera del laboratorio (logo, nombre, contacto) reutilizable por otros informes. */
+export function cabeceraHtml(config: Configuracion): string {
 	const logo = config.urlLogoLaboratorio
 	const logoTag = logo ? `<img src="${esc(logo.startsWith('data:') ? logo : `data:image/png;base64,${logo}`)}" alt="logo" />` : ''
 	return `<div class="cabecera">${logoTag}<div class="datos">
@@ -176,7 +196,7 @@ function contenidoExamenHtml(d: DatosReporte, firmas: FirmaActiva[] | null): str
 		? '<tr><th style="width:38%">Examen / Parámetro</th><th style="width:22%;text-align:center">Resultado</th><th style="width:40%;text-align:left">Valores de referencia</th></tr>'
 		: '<tr><th>Examen / Parámetro</th><th style="width:25%;text-align:center">Resultado</th><th style="width:15%;text-align:center">Unidades</th></tr>'
 	return `${referenciaFrente}
-		${filas.length ? `<table class="detalle">${cabeceraTabla}${filas.join('')}</table>` : ''}
+		${filas.length ? `<table class="detalle"><thead>${cabeceraTabla}</thead><tbody>${filas.join('')}</tbody></table>` : ''}
 		${referenciaDebajo}
 		${observaciones ? `<div class="obs-bloque"><h3>Observaciones</h3><div class="obs">${esc(observaciones)}</div></div>` : ''}`
 }
@@ -194,6 +214,11 @@ function cuerpoExamenHtml(d: DatosReporte, firmas: FirmaActiva[] | null): string
 }
 
 let firmasCache: Promise<FirmaActiva[] | null> | null = null
+
+/** Invalida la caché de firmas (tras editarlas en Configuración → Firmas). */
+export function invalidarCacheFirmas(): void {
+	firmasCache = null
+}
 
 /** Firmas por fecha usadas por el servidor (printphp/firmas.json vía getFirmas.php). */
 async function cargarFirmasServidor(): Promise<FirmaActiva[] | null> {
@@ -214,7 +239,7 @@ async function cargarFirmasServidor(): Promise<FirmaActiva[] | null> {
 
 /** Firma del pie: se usa la activa por fecha (misma fuente que los PDF del
  *  servidor); si no hay, se usa la config de la BD. */
-function pieHtml(config: Configuracion, firma?: FirmaActiva | null): string {
+export function pieHtml(config: Configuracion, firma?: FirmaActiva | null): string {
 	let firmaTag = ''
 	const imagen = firma?.imagen_firma || config.urFirmaLaboratorio
 	if (imagen) {
@@ -247,7 +272,10 @@ export async function htmlReporteExamen(d: DatosReporte): Promise<string> {
 /** Reporte conjunto (todos los exámenes) de un paciente+fecha.
  *  Cabecera del laboratorio y datos del paciente UNA sola vez al inicio; cada
  *  examen sigue con su título, resultados y referencias, y la firma aparece
- *  UNA sola vez, al final del documento. */
+ *  UNA sola vez, al final del documento.
+ *  El documento es de flujo continuo: no se fuerza una hoja por examen, de modo
+ *  que varios exámenes cortos se condensan en la misma página y la firma no cae
+ *  en una hoja vacía. */
 export async function htmlReporteTodos(
 	config: Configuracion,
 	paciente: Paciente,
@@ -262,24 +290,17 @@ export async function htmlReporteTodos(
 		esquema: i.esquema,
 		fila: i.fila
 	})
-	const paginas: string[] = []
-	if (items.length === 0) {
-		paginas.push(`<div class="pagina">${cabeceraHtml(config)}${pacienteHtml(paciente)}</div>`)
-	} else {
-		items.forEach((it, idx) => {
-			paginas.push(`<div class="pagina">
-			${idx === 0 ? cabeceraHtml(config) + pacienteHtml(paciente) : ''}
+	const bloques = items.map(
+		(it) => `<section class="examen">
 			${tituloExamenHtml(armar(it))}
 			${contenidoExamenHtml(armar(it), firmas)}
-			</div>`)
-		})
-		// Firma única al final (según la fecha del último examen del lote).
-		const ultimo = items[items.length - 1]
-		paginas.push(`<div class="pagina">
-			${pieHtml(config, firmaActivaParaFecha(firmas, ultimo.examen.fecha))}
-			</div>`)
-	}
-	return `<html><head><meta charset="utf-8" /><title>Resultados — ${esc(nombreCompletoPaciente(paciente))}</title><style>${css()}</style></head><body>${paginas.join('')}</body></html>`
+		</section>`
+	)
+	// Firma única al final (según la fecha del último examen del lote).
+	const ultimo = items[items.length - 1]
+	const firma = ultimo ? firmaActivaParaFecha(firmas, ultimo.examen.fecha) : null
+	const cuerpo = `${cabeceraHtml(config)}${pacienteHtml(paciente)}${bloques.join('')}${pieHtml(config, firma)}`
+	return `<html><head><meta charset="utf-8" /><title>Resultados — ${esc(nombreCompletoPaciente(paciente))}</title><style>${css()}</style></head><body><div class="reporte-conjunto">${cuerpo}</div></body></html>`
 }
 
 export interface CargaImpresion {
