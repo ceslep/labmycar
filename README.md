@@ -62,6 +62,9 @@ src/
   (`text/plain`, exento de preflight), igual que el cliente Dart original.
 - **PDF**: los reportes se generan en el navegador (HTML + CSS de impresión) y se
   imprimen/guardan como PDF con el diálogo nativo. No dependen de `printphp/`.
+  El hemograma (código 3001) incluye las **curvas del analizador** (WBC/RBC/PLT)
+  leídas de `hemogramaRayto.json`, tanto en el reporte de la SPA como en el PDF
+  del servidor (`printphp/print_examen.php`); ver `docs/hemograma-graficas.md`.
 - **Despliegue**: `npm run build:app` genera `dist/` con base `/libphp/app/`;
   súbalo a `https://mycar.iedeoccidente.com/libphp/app/` (mismo origen que la API,
   sin CORS) mediante tu sincronización WinSCP.

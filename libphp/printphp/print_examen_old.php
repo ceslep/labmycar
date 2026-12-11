@@ -319,7 +319,7 @@ tbody#datos tr td {
             <tbody id='datos'>
     ";
         foreach ($datos as $key => $value) {
-            if ($key == 'id' || $key == 'identificacion' || $key == 'fecha' || $key == 'fechahora' || $key == 'tabla' || $key == 'fechahora' || $key == 'doctor' || $key=='bacteriologo') {
+            if ($key == 'id' || $key == 'identificacion' || $key == 'fecha' || $key == 'fechahora' || $key == 'tabla' || $key == 'fechahora' || $key == 'doctor' || $key=='bacteriologo' || strpos(strtolower((string)$key), 'json') !== false) {
                 continue;
             }
             if ($value == "" || $value == null) {

@@ -156,7 +156,7 @@ export const esquemas: Record<string, EsquemaExamen> = {
 			{ clave: 'PLCR', etiqueta: 'P-LCR', grupo: 'Plaquetas' },
 			{ clave: 'observaciones', etiqueta: 'Observaciones', multilinea: true }
 		],
-		preservar: ['fechaResultados']
+		preservar: ['fechaResultados', 'json']
 	},
 	'6': {
 		tipo: '6',

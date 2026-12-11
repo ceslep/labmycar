@@ -88,7 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                     
                                     foreach ($row as $columna => $valor) {
                                         // Excluir columnas no informativas
-                                        $columnas_excluir = ['ind', 'id', 'fechahora'];
+                                        $columnas_excluir = ['ind', 'id', 'fechahora', 'json'];
                                         
                                         if (!in_array(strtolower($columna), $columnas_excluir) && !empty($valor)) {
                                             // Capitalizar el nombre de la columna

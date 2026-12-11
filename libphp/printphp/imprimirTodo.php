@@ -304,6 +304,17 @@ foreach ($tablaExamenes as $tablaex) {
         }
 
         while ($datos = $result->fetch_assoc()) {
+            // La columna `json` es data cruda del equipo: se usa solo para las
+            // gráficas y se retira de la fila para que nunca se imprima.
+            $jsonGraficasHemo = '';
+            foreach (array_keys($datos) as $kJson) {
+                if (stripos((string)$kJson, 'json') !== false) {
+                    if ($jsonGraficasHemo === '' && isset($datos[$kJson]) && is_string($datos[$kJson])) {
+                        $jsonGraficasHemo = $datos[$kJson];
+                    }
+                    unset($datos[$kJson]);
+                }
+            }
             $info = ucfirst($tablaex);
             $info = splitCamelCaseRegex($info);
             if (strpos($tablaex, "tipo")) {
@@ -418,7 +429,7 @@ foreach ($tablaExamenes as $tablaex) {
     ";
 
                 foreach ($datos as $key => $value) {
-                    if ($key == 'ind' || $key == 'id' || $key == 'examen' || $key == 'identificacion' || $key == 'fecha' || $key == 'fechahora' || $key == 'tabla' || $key == 'fechahora' || $key == 'doctor' || $key == 'bacteriologo') {
+                    if ($key == 'ind' || $key == 'id' || $key == 'examen' || $key == 'identificacion' || $key == 'fecha' || $key == 'fechahora' || $key == 'tabla' || $key == 'fechahora' || $key == 'doctor' || $key == 'bacteriologo' || strpos(strtolower((string)$key), 'json') !== false) {
                         continue;
                     }
                     if ($value == "" || $value == null) {
@@ -448,6 +459,12 @@ foreach ($tablaExamenes as $tablaex) {
                 }
                 $html .= "\t</tbody>\n";
                 $html .= "</table>\n";
+
+                // Curvas del analizador (columna `json` de hemogramaRayto).
+                if ($tablaex === 'hemogramaRayto' && $jsonGraficasHemo !== '') {
+                    require_once __DIR__ . '/graficas_hemograma.php';
+                    $html .= hemogramaGraficasHtml($jsonGraficasHemo);
+                }
 
             }
         }

@@ -13,6 +13,7 @@
 	import { nombreCompletoPaciente, examenRealizado } from '../lib/models/models'
 	import { esquemas, type CampoExamen, thingExamen, FILTRO_AMARILLO } from '../lib/schemas/resultados'
 	import { htmlReporteExamen } from '../lib/reportes/print'
+	import { datosEquipoDeFila } from '../lib/reportes/hemograma'
 	import { verReporte } from '../lib/stores/reportevista.svelte'
 	import { navigate } from '../lib/router.svelte'
 	import { conImprimiendo } from '../lib/stores/imprimiendo.svelte'
@@ -35,6 +36,8 @@ import { toast } from '../lib/stores/toast.svelte'
 	let guardando = $state(false)
 	let realizado = $state(false)
 	let estado = $state<Record<string, string>>({})
+	/** Respuesta cruda del analizador (se guarda en hemogramaRayto.json). */
+	let jsonEquipo = $state('')
 
 	async function cargar() {
 		cargando = true
@@ -51,6 +54,8 @@ import { toast } from '../lib/stores/toast.svelte'
 		paciente = pac
 		procedimiento = proc
 		filaAnterior = fila
+		const jsonGuardado = datosEquipoDeFila(fila)
+		jsonEquipo = typeof jsonGuardado === 'string' ? jsonGuardado : jsonGuardado != null ? JSON.stringify(jsonGuardado) : ''
 		realizado = examenRealizado(exsHoy.find((x) => x.codexamen === codexamen))
 		const nuevo: Record<string, string> = {}
 		for (const c of esquema.campos) nuevo[c.clave] = ''
@@ -94,6 +99,7 @@ import { toast } from '../lib/stores/toast.svelte'
 			...Object.fromEntries(esquema?.campos.map((c) => [c.clave, (estado[c.clave] ?? '').trim()]) ?? [])
 		}
 		if (esquema?.conExamen) payload['examen'] = codexamen
+		if (jsonEquipo.trim()) payload['json'] = jsonEquipo
 		for (const col of esquema?.preservar ?? []) {
 			if (payload[col] === undefined) {
 				const v = filaAnterior?.[col]
@@ -146,6 +152,13 @@ import { toast } from '../lib/stores/toast.svelte'
 		importandoLan = true
 		const datos = await getDataHemat(paciente.identificacion, fecha)
 		importandoLan = false
+		if (Object.keys(datos).length === 0) {
+			toast('No se recibieron datos del equipo. Verifique que esté conectado en 127.0.0.1:3000.', 'error')
+			return
+		}
+		// La respuesta completa (valores + curvas) se conserva en la columna `json`
+		// para que el reporte PDF pueda dibujar las gráficas del analizador.
+		jsonEquipo = JSON.stringify(datos)
 		let cargados = 0
 		for (const [claveOrigen, campo] of Object.entries(MAPA_LAN)) {
 			if (!(campo in estado)) continue
@@ -155,8 +168,8 @@ import { toast } from '../lib/stores/toast.svelte'
 				cargados++
 			}
 		}
-		if (cargados > 0) toast(`Se importaron ${cargados} valores del equipo (127.0.0.1:3000)`)
-		else toast('No se recibieron valores del equipo. Verifique que esté conectado en 127.0.0.1:3000.', 'error')
+		if (cargados > 0) toast(`Se importaron ${cargados} valores y las gráficas del equipo (127.0.0.1:3000)`)
+		else toast('Se importaron las gráficas del equipo (no se recibieron valores numéricos).', 'info')
 	}
 
 	async function imprimir() {

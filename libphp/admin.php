@@ -282,7 +282,7 @@ function extraerResultadoDinamico($mysqli, $tabla, $identificacion, $codexamen, 
     }
 
     // Columnas que nunca se muestran como resultado
-    $excluir = array_map('strtolower', ['ind','identificacion','nrodoc','cedula','documento','codexamen','examen','codigo','fecha','hora','id','bacteriologo','observaciones','fechahora','fechaResultados','id_paciente','idpaciente','cod_examen','idexamen']);
+    $excluir = array_map('strtolower', ['ind','identificacion','nrodoc','cedula','documento','codexamen','examen','codigo','fecha','hora','id','bacteriologo','observaciones','fechahora','fechaResultados','id_paciente','idpaciente','cod_examen','idexamen','json']);
 
     // Buscar campo de valor directo
     $valor = '';

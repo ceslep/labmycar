@@ -394,7 +394,7 @@ foreach ($tablaExamenes as $tablaex) {
     ";
 
                 foreach ($datos as $key => $value) {
-                    if ($key == 'ind' || $key == 'id' || $key == 'examen' || $key == 'identificacion' || $key == 'fecha' || $key == 'fechahora' || $key == 'tabla' || $key == 'fechahora' || $key == 'doctor' || $key == 'bacteriologo') {
+                    if ($key == 'ind' || $key == 'id' || $key == 'examen' || $key == 'identificacion' || $key == 'fecha' || $key == 'fechahora' || $key == 'tabla' || $key == 'fechahora' || $key == 'doctor' || $key == 'bacteriologo' || strpos(strtolower((string)$key), 'json') !== false) {
                         continue;
                     }
                     if ($value == "" || $value == null) {

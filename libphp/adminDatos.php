@@ -60,7 +60,7 @@ function extraerResultadoDinamicoA($mysqli, $tabla, $identificacion, $codexamen,
         $datos = $r->fetch_assoc();
     }
 
-    $excluir = array_map('strtolower', ['ind','identificacion','nrodoc','cedula','documento','codexamen','examen','codigo','fecha','hora','id','bacteriologo','observaciones','fechahora','fechaResultados','id_paciente','idpaciente','cod_examen','idexamen']);
+    $excluir = array_map('strtolower', ['ind','identificacion','nrodoc','cedula','documento','codexamen','examen','codigo','fecha','hora','id','bacteriologo','observaciones','fechahora','fechaResultados','id_paciente','idpaciente','cod_examen','idexamen','json']);
     $valor = '';
     foreach (['resultado','valor','result','value','valoracion','dato'] as $campo) {
         if (isset($datos[$campo]) && !empty($datos[$campo]) && $datos[$campo] !== 'N/A') { $valor = $datos[$campo]; break; }

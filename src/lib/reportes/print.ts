@@ -4,8 +4,10 @@ import type { EsquemaExamen } from '../schemas/resultados'
 import { getConfiguracion, getProcedimiento } from '../api/laboratorio'
 import { calcularEdad, formatearFechaLarga } from '../utils/format'
 import { htmlTablaReferencia, referenciasParametros, normalizarClave } from './referencia'
+import { datosEquipoDeFila, graficasEquipoHtml } from './hemograma'
 import { firmaActivaParaFecha, type FirmaActiva } from './firma'
 import { getBaseUrl } from '../core/config.svelte'
+import { basePrintphp } from './printbase'
 
 /** Abre una ventana de impresión en blanco (debe llamarse dentro del gestor de clic). */
 export function abrirVentanaImpresion(): Window | null {
@@ -78,6 +80,29 @@ table.detalle th { background: #0a7cff; color: #ffffff; text-align: left; font-s
 table.detalle thead { display: table-header-group; }
 table.detalle tr.grupo { break-after: avoid; page-break-after: avoid; }
 .pie { break-inside: avoid; page-break-inside: avoid; }
+
+/* Gráficas del equipo de análisis (curvas del hemograma). */
+.graficas-equipo {
+	margin: 3px 0 10px;
+	break-inside: avoid;
+	page-break-inside: avoid;
+	-webkit-print-color-adjust: exact;
+	print-color-adjust: exact;
+}
+.graficas-equipo h3 {
+	font-size: 10px;
+	margin: 0 0 4px;
+	color: #0a7cff;
+	text-transform: uppercase;
+	letter-spacing: .5px;
+}
+.graficas-grid { display: grid; gap: 7px; }
+.grafica { border: 1px solid #c3c7d2; border-radius: 3px; padding: 3px 4px 1px; background: #fff; }
+.grafica .g-titulo { margin: 0 0 1px; font-size: 8.5px; font-weight: 800; color: #3f4451; line-height: 1.2; }
+.grafica .g-punto { display: inline-block; width: 6px; height: 6px; margin-right: 3px; border-radius: 50%; vertical-align: middle; }
+.grafica .g-unidad { font-weight: 600; color: #6b7080; }
+.grafica svg { display: block; width: 100%; height: auto; }
+.graficas-nota { margin: 3px 0 0; font-size: 7.5px; color: #6b7080; }
 `
 }
 
@@ -192,12 +217,21 @@ function contenidoExamenHtml(d: DatosReporte, firmas: FirmaActiva[] | null): str
 	const referenciaDebajo = unicoValor && tablaReferencia
 		? tablaReferencia + (lineaReferencia ? '\n' + lineaReferencia : '')
 		: tablaReferencia ? '' : lineaReferencia
+	// Curvas del analizador (columna `json` de hemogramaRayto). Solo para el
+	// hemograma: el resto de exámenes no las trae y no debe cambiar su reporte.
+	const esHemograma =
+		esquema?.tabla === 'hemogramaRayto' ||
+		esquema?.tipo === '5' ||
+		d.procedimiento.tabla === 'hemogramaRayto' ||
+		d.procedimiento.tipo === '5'
+	const graficas = esHemograma ? graficasEquipoHtml(datosEquipoDeFila(fila) ?? d.examen.json) : ''
 	const cabeceraTabla = integraRefs
 		? '<tr><th style="width:38%">Examen / Parámetro</th><th style="width:22%;text-align:center">Resultado</th><th style="width:40%;text-align:left">Valores de referencia</th></tr>'
 		: '<tr><th>Examen / Parámetro</th><th style="width:25%;text-align:center">Resultado</th><th style="width:15%;text-align:center">Unidades</th></tr>'
 	return `${referenciaFrente}
 		${filas.length ? `<table class="detalle"><thead>${cabeceraTabla}</thead><tbody>${filas.join('')}</tbody></table>` : ''}
 		${referenciaDebajo}
+		${graficas}
 		${observaciones ? `<div class="obs-bloque"><h3>Observaciones</h3><div class="obs">${esc(observaciones)}</div></div>` : ''}`
 }
 
@@ -358,6 +392,11 @@ function construirQuery(params: Record<string, string | undefined>): string {
 	return query
 }
 
+/** Base de `printphp/`: en este despliegue el PDF del servidor está en la raíz. */
+export function getPrintBaseUrl(): string {
+	return basePrintphp(getBaseUrl())
+}
+
 /** URL del reporte individual generado por el servidor (printphp/print_examen.php), como hacía prt.php. */
 export function urlPrintphpExamen(opts: {
 	identificacion: string
@@ -385,7 +424,7 @@ export function urlPrintphpExamen(opts: {
 		embedido: '1',
 		ver: '1'
 	})
-	return getBaseUrl() + 'printphp/print_examen.php?' + q
+	return getPrintBaseUrl() + 'printphp/print_examen.php?' + q
 }
 
 /** URL del reporte conjunto del paciente+fecha (printphp/imprimirTodo.php). */
@@ -406,5 +445,5 @@ export function urlPrintphpTodo(opts: {
 		info: 'Resultados',
 		ver: '1'
 	})
-	return getBaseUrl() + 'printphp/imprimirTodo.php?' + q
+	return getPrintBaseUrl() + 'printphp/imprimirTodo.php?' + q
 }

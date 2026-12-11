@@ -43,6 +43,11 @@ Para al menos un paciente de prueba, registrar y guardar cada tipo y verificar q
 - [ ] Tipo 3 Parcial de orina (27 parámetros).
 - [ ] Tipo 4 Coprológico (macroscópico, parásitos quistes/trofozoítos, helmintos, sangre oculta).
 - [ ] Tipo 5 Hemograma (20 parámetros + observaciones). Validar guardado; probar botón LAN con el equipo Rayto.
+- [ ] Tipo 5: con `hemogramaRayto.json` poblado, el reporte (**Imprimir / ver reporte**) muestra el bloque
+      «Gráficas del analizador» con las curvas WBC/RBC/PLT; sin JSON el reporte sale igual que antes.
+- [ ] Tipo 5: el **PDF del servidor** (botón «Ver PDF del servidor») también incluye las tres curvas,
+      con eje en fL y líneas de umbral, y cabe en **una sola página** (tabla + histogramas + firma).
+- [ ] Tipo 5: el botón LAN guarda la respuesta del equipo en `json` y la conserva al reguardar.
 - [ ] Tipo 6 Frotis vaginal · Tipo 8 Perfil lipídico.
 - [ ] Reguardar el mismo examen (REPLACE) no duplica resultados visibles.
 

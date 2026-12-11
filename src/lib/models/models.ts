@@ -75,6 +75,8 @@ export interface Examen {
 	tipo?: string // procedimientos.tipo: 1,2,3,4,5,6,8...
 	tabla?: string // procedimientos.tabla
 	info?: string
+	/** Datos crudos del equipo de análisis (hemogramaRayto.json). */
+	json?: string | null
 }
 
 export function examenRealizado(e?: Examen | null): boolean {
@@ -286,6 +288,8 @@ export interface DetalleHRayto {
 	bacteriologo?: string
 	fechahora?: string
 	fechaResultados?: string
+	/** Respuesta cruda del analizador (curvas/histogramas del equipo). */
+	json?: string | null
 }
 
 /** Datos crudos del analizador Rayto (servicio local 127.0.0.1:3000/dataHemat). */
@@ -310,7 +314,7 @@ export interface DataHemat {
 	pdw?: string
 	pct?: string
 	plcr?: string
-	[clave: string]: string | undefined
+	[clave: string]: unknown
 }
 
 /** Envolturas típicas de respuestas de detalle. */

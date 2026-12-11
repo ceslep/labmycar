@@ -11,7 +11,7 @@
 		type PacienteBusqueda
 	} from '../lib/api/laboratorio'
 	import { esquemas } from '../lib/schemas/resultados'
-	import { cargarImpresion, htmlReporteExamen, htmlReporteTodos, urlPrintphpExamen } from '../lib/reportes/print'
+	import { cargarImpresion, htmlReporteExamen, htmlReporteTodos, urlPrintphpExamen, getPrintBaseUrl } from '../lib/reportes/print'
 	import { verReporte, verReporteUrl } from '../lib/stores/reportevista.svelte'
 	import { getBaseUrl } from '../lib/core/config.svelte'
 	import { navigate } from '../lib/router.svelte'
@@ -345,7 +345,7 @@ import { toast } from '../lib/stores/toast.svelte'
 		const pacientes = infos[claveGrupo(g)]?.paciente
 		const nombre = pacientes ? `${pacientes.nombres ?? ''} ${pacientes.apellidos ?? ''}`.trim() : g.identificacion
 		// Enlace del reporte conjunto (mismo patrón que prt.php usa con printphp/imprimirTodo.php)
-		const base = getBaseUrl()
+		const base = getPrintBaseUrl()
 		const params: Record<string, string> = {
 			idx: Math.random().toString(36).slice(2),
 			identificacion: g.identificacion,

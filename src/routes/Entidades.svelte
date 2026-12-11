@@ -12,7 +12,7 @@
 	import { csvDetalle, csvResumen, filasInforme } from '../lib/entidades/resumen'
 	import { reporteEntidadesHtml } from '../lib/reportes/entidades'
 	import { PRESETS, descargarTexto, etiquetaRango, rangoPreset, type PresetRango } from '../lib/entidades/filtros'
-	import { getBaseUrl } from '../lib/core/config.svelte'
+	import { getPrintBaseUrl } from '../lib/reportes/print'
 	import { verReporte } from '../lib/stores/reportevista.svelte'
 	import { toast } from '../lib/stores/toast.svelte'
 	import { formatearFechaMedia, hoyISO } from '../lib/utils/format'
@@ -231,7 +231,7 @@
 		const q = new URLSearchParams()
 		if (desde) q.set('fecha_inicio', desde)
 		if (hasta) q.set('fecha_fin', hasta)
-		const url = `${getBaseUrl()}printphp/imprimirTodo.php?${q.toString()}`
+		const url = `${getPrintBaseUrl()}printphp/imprimirTodo.php?${q.toString()}`
 		window.open(url, '_blank')
 	}
 

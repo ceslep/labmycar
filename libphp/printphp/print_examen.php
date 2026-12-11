@@ -165,9 +165,28 @@ if ($result = $mysqli->query($sql)) {
     $options->set(array('isRemoteEnabled' => true));
     $options->set('isHtml5ParserEnabled', true); // Habilitar el analizador HTML5
     $options->set('isPhpEnabled', true); // Habilitar el soporte PHP dentro de Dompdf
+    // Hemograma: márgenes compactos para que todo quepa en una sola página.
+    if ($tabla === 'hemogramaRayto') {
+        $options->set('margin_top', 18);
+        $options->set('margin_bottom', 14);
+        $options->set('margin_left', 24);
+        $options->set('margin_right', 24);
+    }
     //$dompdf->set_option('DOMPDF_ENABLE_REMOTE', true);
     $dompdf->setOptions($options);
     $datos = $result->fetch_assoc();
+
+    // La columna `json` es data cruda del equipo: se usa solo para las gráficas
+    // y se retira de la fila para que NUNCA se imprima como un resultado.
+    $jsonGraficasHemo = '';
+    foreach (array_keys($datos) as $kJson) {
+        if (stripos((string)$kJson, 'json') !== false) {
+            if ($jsonGraficasHemo === '' && isset($datos[$kJson]) && is_string($datos[$kJson])) {
+                $jsonGraficasHemo = $datos[$kJson];
+            }
+            unset($datos[$kJson]);
+        }
+    }
 
     $html = "
     <!DOCTYPE html>
@@ -251,6 +270,16 @@ tbody#datos tr td {
   .r{
     text-align:center;
   }
+" . (($tabla === 'hemogramaRayto') ? "
+  /* Hemograma: compactar para que tabla + histogramas + firma quepan en una página. */
+  @page { margin: 6mm 8mm; }
+  body { font-size: 9px; }
+  table { font-size: 0.64rem; }
+  th { padding: 0.5px 1px; }
+  td { padding: 0.4px 1px; line-height: 1.1; }
+  tbody#datos tr td { font-size: 0.68rem; line-height: 1.1; }
+  h3 { margin: 2px 0; font-size: 0.95rem; }
+" : '') . "
     </style>
     <body>
     $encabezado
@@ -412,7 +441,7 @@ tbody#datos tr td {
             <tbody id='datos'>
     ";
         foreach ($datos as $key => $value) {
-            if ($key == 'id' || $key == 'identificacion' || $key == 'fecha' || $key == 'fechahora' || $key == 'tabla' || $key == 'fechahora' || $key == 'doctor' || $key == 'bacteriologo') {
+            if ($key == 'id' || $key == 'identificacion' || $key == 'fecha' || $key == 'fechahora' || $key == 'tabla' || $key == 'fechahora' || $key == 'doctor' || $key == 'bacteriologo' || strpos(strtolower((string)$key), 'json') !== false) {
                 continue;
             }
             if ($value == "" || $value == null) {
@@ -441,6 +470,12 @@ tbody#datos tr td {
         }
         $html .= "</tbody>";
         $html .= "</table>";
+
+        // Curvas del analizador (columna `json` de hemogramaRayto).
+        if ($tabla === 'hemogramaRayto' && $jsonGraficasHemo !== '') {
+            require_once __DIR__ . '/graficas_hemograma.php';
+            $html .= hemogramaGraficasHtml($jsonGraficasHemo);
+        }
     }
     /* $sql = "select * from configuracion order by id desc limit 1";
      $result = $mysqli->query($sql);
@@ -459,13 +494,17 @@ tbody#datos tr td {
     $logo = obtenerImagenFirma($fecha, $bacteriologo_db);
     // === FIN: Lógica de bacteriólogo por fecha ===
 
+    $esHemoFirma = ($tabla === 'hemogramaRayto');
+    $saltoFirma = $esHemoFirma ? '' : '<br/><br/>';
+    $anchoFirma = $esHemoFirma ? 140 : 200;
+    $estiloFirma = $esHemoFirma ? 'border:0;page-break-inside:avoid;margin-top:2px;' : 'border:0px;';
+
     $html .= "
-     <br/>
-     <br/>
-     <table style='border:0px;'>
+     $saltoFirma
+     <table style='$estiloFirma'>
      <tr style='background-color:white;border:0px;'>
                 <td style='width:50%;border:0px;'>
-                <img src='$logo' width='200'>
+                <img src='$logo' width='$anchoFirma'>
                   </td>
               </tr>
             <tr style='background-color:white;border:none;'>
