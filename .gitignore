@@ -26,3 +26,9 @@ dist-*
 
 # Archives
 *.zip
+
+# Temporales de scripts (bloquean el watcher de Vite en Windows: EBUSY)
+.tmp-*
+..tmp-*
+*.tmp
+*.tmpdir
