@@ -48,7 +48,7 @@
 		<div class="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-brand/15 blur-2xl anim-float"></div>
 		<div class="pointer-events-none absolute -bottom-24 -left-12 h-72 w-72 rounded-full bg-accent/15 blur-2xl" style="animation:animFloat 9s ease-in-out infinite reverse"></div>
 		<img
-			src="/thiings/laboratory.png"
+			src={`${import.meta.env.BASE_URL}thiings/laboratory.png`}
 			alt=""
 			aria-hidden="true"
 			class="pointer-events-none absolute -bottom-8 -right-2 hidden w-40 rotate-6 opacity-80 drop-shadow-lg md:block anim-float"

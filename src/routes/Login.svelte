@@ -10,6 +10,7 @@
 	import Loader from '../lib/ui/Loader.svelte'
 	import { toast } from '../lib/stores/toast.svelte'
 
+	let usuario = $state('')
 	let clave = $state('')
 	let error = $state('')
 	let entrando = $state(false)
@@ -23,14 +24,19 @@
 	}
 
 	async function verificar() {
-		const ingreso = clave.trim()
-		if (!ingreso) {
+		const usuarioIngresado = usuario.trim()
+		const claveIngresada = clave.trim()
+		if (!usuarioIngresado) {
+			error = 'Ingrese el usuario'
+			return
+		}
+		if (!claveIngresada) {
 			error = 'Ingrese la clave de acceso'
 			return
 		}
 		entrando = true
 		error = ''
-		const res = await loginApi(ingreso)
+		const res = await loginApi(usuarioIngresado, claveIngresada)
 		entrando = false
 		if (res?.msg && res.token) {
 			guardarToken(res.token)
@@ -38,7 +44,7 @@
 			toast('Bienvenido(a)', 'ok')
 			navigate('/inicio')
 		} else {
-			error = 'Clave incorrecta o servidor no disponible. Verifique e intente de nuevo.'
+			error = 'Usuario o clave incorrectos. Verifique e intente de nuevo.'
 			clave = ''
 		}
 	}
@@ -49,13 +55,13 @@
 	style="background-image: radial-gradient(circle at 15% 20%, rgba(10,124,255,0.10), transparent 45%), radial-gradient(circle at 85% 85%, rgba(14,116,144,0.10), transparent 45%);"
 >
 	<img
-		src="/thiings/microscope.png"
+		src={`${import.meta.env.BASE_URL}thiings/microscope.png`}
 		alt=""
 		aria-hidden="true"
 		class="pointer-events-none absolute -left-6 top-14 hidden w-44 opacity-25 drop-shadow-lg lg:block anim-float"
 	/>
 	<img
-		src="/thiings/stethoscope.png"
+		src={`${import.meta.env.BASE_URL}thiings/stethoscope.png`}
 		alt=""
 		aria-hidden="true"
 		class="pointer-events-none absolute -right-4 bottom-16 hidden w-44 opacity-25 drop-shadow-lg lg:block"
@@ -75,7 +81,7 @@
 					</div>
 				{/if}
 				<h1 class="text-[26px] font-bold tracking-[-0.02em] text-neutral-900">{estadoConfig.nombreLab}</h1>
-				<p class="mt-1 text-sm text-neutral-500">Ingrese su clave de acceso</p>
+				<p class="mt-1 text-sm text-neutral-500">Ingrese su usuario y clave de acceso</p>
 			</div>
 
 			{#if !estadoConfig.loaded}
@@ -83,10 +89,22 @@
 			{:else}
 				<div>
 					<input
+						bind:value={usuario}
+						type="text"
+						placeholder="Usuario"
+						autocomplete="username"
+						autocapitalize="none"
+						class="w-full rounded-2xl border border-black/10 bg-neutral-50 px-4 py-3 text-[15px] outline-none transition placeholder:text-neutral-400 focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/15"
+						onkeydown={(e) => {
+							if (e.key === 'Enter') verificar()
+						}}
+					/>
+					<input
 						bind:value={clave}
 						type="password"
 						placeholder="Clave"
-						class="w-full rounded-2xl border border-black/10 bg-neutral-50 px-4 py-3 text-[15px] outline-none transition placeholder:text-neutral-400 focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/15"
+						autocomplete="current-password"
+						class="mt-3 w-full rounded-2xl border border-black/10 bg-neutral-50 px-4 py-3 text-[15px] outline-none transition placeholder:text-neutral-400 focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/15"
 						onkeydown={(e) => {
 							if (e.key === 'Enter') verificar()
 						}}

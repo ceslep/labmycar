@@ -20,6 +20,7 @@
 	import { conImprimiendo } from '../lib/stores/imprimiendo.svelte'
 import { toast } from '../lib/stores/toast.svelte'
 	import { hoyISO, formatearFechaMedia, sumarDiasISO, calcularEdad } from '../lib/utils/format'
+	import { entidadesSugeridas } from '../lib/entidades/resumen'
 	import Icon from '../lib/ui/Icon.svelte'
 	import Loader from '../lib/ui/Loader.svelte'
 	import EmptyState from '../lib/ui/EmptyState.svelte'
@@ -107,9 +108,8 @@ import { toast } from '../lib/stores/toast.svelte'
 	onMount(consultarDia)
 
 	const entidadesDia = $derived(
-		Array.from(new Set(filas.map((f) => (f.entidad ?? '').trim()).filter(Boolean))).sort((a, b) =>
-			a.localeCompare(b, 'es')
-		)
+		// Sin nombres numéricos: son valores de relleno, no entidades reales.
+		entidadesSugeridas(filas.map((f) => (f.entidad ?? '').trim())).sort((a, b) => a.localeCompare(b, 'es'))
 	)
 
 	const filasFiltradas = $derived(
@@ -655,7 +655,7 @@ import { toast } from '../lib/stores/toast.svelte'
 										</p>
 									{/if}
 								</div>
-								{#if entidadesDia.length > 0}
+								{#if entidadesDia.length > 0 || (r.entidad ?? '').trim() !== ''}
 									<select
 										value={r.entidad ?? ''}
 										class="hidden max-w-[160px] truncate rounded-lg border border-neutral-200 bg-white px-1.5 py-1 text-[11px] outline-none transition focus:border-brand md:block"
@@ -666,6 +666,9 @@ import { toast } from '../lib/stores/toast.svelte'
 										}}
 									>
 										<option value="">Sin entidad</option>
+										{#if (r.entidad ?? '').trim() !== '' && !entidadesDia.includes((r.entidad ?? '').trim())}
+											<option value={(r.entidad ?? '').trim()}>{(r.entidad ?? '').trim()} (valor actual)</option>
+										{/if}
 										{#each entidadesDia as ent (ent)}
 											<option value={ent}>{ent}</option>
 										{/each}

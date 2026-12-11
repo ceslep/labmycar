@@ -20,6 +20,8 @@
 	import ConfiguracionPage from './routes/Configuracion.svelte'
 	import ProcedimientoForm from './routes/ProcedimientoForm.svelte'
 	import Panel from './routes/Panel.svelte'
+	import Entidades from './routes/Entidades.svelte'
+	import Insumos from './routes/Insumos.svelte'
 	import Admin from './routes/Admin.svelte'
 
 	onMount(() => {
@@ -29,7 +31,10 @@
 	})
 
 	const esPortal = $derived(route.name === 'portal')
-	const claveRuta = $derived(route.name + ':' + JSON.stringify(route.params))
+	// La clave incluye la consulta: si solo cambia (p. ej. `?id=…`) la página se vuelve a montar.
+	const claveRuta = $derived(
+		route.name + ':' + JSON.stringify(route.params) + ':' + JSON.stringify(route.query)
+	)
 
 	$effect(() => {
 		if (esPortal) return
@@ -73,6 +78,10 @@
 					<ProcedimientoForm codigo={route.params.codigo} />
 				{:else if route.name === 'panel'}
 					<Panel />
+				{:else if route.name === 'entidades'}
+					<Entidades />
+				{:else if route.name === 'insumos'}
+					<Insumos />
 				{:else if route.name === 'admin'}
 					<Admin />
 				{/if}

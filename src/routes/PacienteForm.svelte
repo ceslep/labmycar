@@ -2,7 +2,8 @@
 	import { onMount } from 'svelte'
 	import { getEntidades, getInfoPaciente, guardarPaciente } from '../lib/api/laboratorio'
 	import type { Paciente } from '../lib/models/models'
-	import { navigate } from '../lib/router.svelte'
+	import { navigate, route } from '../lib/router.svelte'
+	import { hashCon } from '../lib/utils/hash'
 	import { toast } from '../lib/stores/toast.svelte'
 	import { hoyISO } from '../lib/utils/format'
 	import Field from '../lib/ui/Field.svelte'
@@ -54,6 +55,12 @@
 	}
 
 	onMount(async () => {
+		// Al llegar desde «Nuevo examen» (paciente no encontrado) se escribe ya la
+		// identificación digitada allí: `#/pacientes/nuevo?id=123&volver=crear-examen`.
+		if (!editando) {
+			const previa = (route.query.id ?? '').trim()
+			if (previa) f.identificacion = previa
+		}
 		entidades = await getEntidades()
 		await cargar()
 	})
@@ -95,6 +102,12 @@
 		guardando = false
 		if (ok) {
 			toast(editando ? 'Paciente actualizado correctamente' : 'Paciente registrado correctamente')
+			// Si venimos de «Nuevo examen», se vuelve allí con el paciente ya buscado
+			// y la fecha que se había elegido.
+			if (!editando && route.query.volver === 'crear-examen') {
+				navigate(hashCon('/crear-examen', { id: f.identificacion.trim(), fecha: route.query.fecha }))
+				return
+			}
 			navigate('/pacientes')
 		} else {
 			error = 'No se pudo guardar el paciente. Verifique la conexión con el servidor.'

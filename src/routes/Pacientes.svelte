@@ -4,7 +4,8 @@
 	import { navigate } from '../lib/router.svelte'
 	import type { Paciente } from '../lib/models/models'
 	import { nombreCompletoPaciente } from '../lib/models/models'
-	import { calcularEdad } from '../lib/utils/format'
+	import { calcularEdad, generoCodigo } from '../lib/utils/format'
+	import { claseIconoGenero, iconoGenero } from '../lib/ui/genero'
 	import Icon from '../lib/ui/Icon.svelte'
 	import Loader from '../lib/ui/Loader.svelte'
 	import EmptyState from '../lib/ui/EmptyState.svelte'
@@ -62,6 +63,12 @@
 			.join('')
 			.toUpperCase()
 	}
+
+	/**
+	 * Icono thiings.co que acompaña la tarjeta según el género:
+	 * `man` (masculino) · `woman` (femenino) · `patient` si no está registrado.
+	 */
+	const iconoDe = (p: Paciente) => iconoGenero(p.genero)
 
 	function abrir(p: Paciente) {
 		navigate(`/paciente/${encodeURIComponent(p.identificacion ?? '')}/examenes`)
@@ -121,12 +128,11 @@
 	{:else}
 		<div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
 			{#each filtrados as p (p.identificacion)}
+				{@const gt = iconoDe(p)}
 				<HoverCard activo onclick={() => abrir(p)}>
 					<div class="flex items-center gap-3 p-4">
 						<div
-							class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-extrabold text-white {((p.genero ?? '')
-								.toLowerCase()
-								.startsWith('f'))
+							class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-extrabold text-white {generoCodigo(p.genero) === 'F'
 								? 'bg-pink-500'
 								: 'bg-sky-600'}"
 						>
@@ -145,6 +151,12 @@
 							{/if}
 						</div>
 						<div class="flex shrink-0 items-center gap-1">
+							<Thing
+								nombre={gt.thing}
+								tam={34}
+								clase={claseIconoGenero(p.genero)}
+								titulo={gt.titulo}
+							/>
 							<button
 								class="rounded-lg p-2 text-neutral-400 transition hover:bg-neutral-100 hover:text-brand"
 								title="Editar paciente"

@@ -16,7 +16,12 @@ const TOKEN_PATHS = [
 	'panelPacientes.php',
 	'panelPacientesPorIds.php',
 	'adminDatos.php',
-	'migracion_indices.php'
+	'migracion_indices.php',
+	'guardarFirmas.php',
+	'entidadesDatos.php',
+	'setEntidad.php',
+	'insumos.php',
+	'insumosDatos.php'
 ]
 
 /** Estado del servidor: value = caído/OK; url/detalle = último fallo para diagnóstico. */

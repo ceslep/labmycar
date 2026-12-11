@@ -1,3 +1,5 @@
+import { partirHash } from './utils/hash'
+
 export type RouteName =
 	| 'login'
 	| 'portal'
@@ -11,14 +13,18 @@ export type RouteName =
 	| 'configuracion'
 	| 'procedimiento-form'
 	| 'panel'
+	| 'entidades'
+	| 'insumos'
 	| 'admin'
 
 export interface RouteState {
 	name: RouteName
 	params: Record<string, string>
+	/** Parámetros de la cadena de consulta del hash (`#/ruta?a=1`). */
+	query: Record<string, string>
 }
 
-export const route = $state<RouteState>({ name: 'login', params: {} })
+export const route = $state<RouteState>({ name: 'login', params: {}, query: {} })
 
 interface Compilada {
 	name: RouteName
@@ -41,6 +47,8 @@ const definiciones: Array<{ pattern: string; name: RouteName }> = [
 	{ pattern: '/procedimiento/nuevo', name: 'procedimiento-form' },
 	{ pattern: '/procedimiento/:codigo', name: 'procedimiento-form' },
 	{ pattern: '/panel', name: 'panel' },
+	{ pattern: '/entidades', name: 'entidades' },
+	{ pattern: '/insumos', name: 'insumos' },
 	{ pattern: '/admin', name: 'admin' }
 ]
 
@@ -58,8 +66,9 @@ const compiladas: Compilada[] = definiciones.map((d) => {
 })
 
 function sincronizar(): void {
-	const raw = (typeof location !== 'undefined' ? location.hash : '#/login').replace(/^#/, '') || '/login'
-	const segmento = raw.split('?')[0]
+	// Ruta y consulta del hash (`#/pacientes/nuevo?id=123`).
+	const { ruta, query } = partirHash(typeof location !== 'undefined' ? location.hash || '#/login' : '#/login')
+	const segmento = ruta
 	for (const c of compiladas) {
 		const m = c.re.exec(segmento)
 		if (m) {
@@ -73,11 +82,13 @@ function sincronizar(): void {
 			})
 			route.name = c.name
 			route.params = params
+			route.query = query
 			return
 		}
 	}
 	route.name = 'inicio'
 	route.params = {}
+	route.query = query
 }
 
 export function navigate(path: string): void {

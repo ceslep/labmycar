@@ -16,6 +16,8 @@
 		{ nombre: 'resultados', etiqueta: 'Resultados', icono: 'resultados', thing: 'medical-report', path: '/resultados' },
 		{ nombre: 'configuracion', etiqueta: 'Configuración', icono: 'configuracion', thing: 'building', path: '/configuracion' },
 		{ nombre: 'panel', etiqueta: 'Panel', icono: 'panel', thing: 'microscope', path: '/panel' },
+		{ nombre: 'entidades', etiqueta: 'Entidades', icono: 'escudo', thing: 'building', path: '/entidades' },
+		{ nombre: 'insumos', etiqueta: 'Insumos', icono: 'resultados', thing: 'dna', path: '/insumos' },
 		{ nombre: 'admin', etiqueta: 'Admin', icono: 'escudo', thing: 'shield', path: '/admin' }
 	]
 
