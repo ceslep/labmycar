@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { cargarAnalisisDesdeExamenes, tieneResultadosAnalizables, type ExamenAnalizable } from '../salud/cargar'
-	import type { AnalisisSalud, NivelHallazgo } from '../salud/analisis'
+	import type { AnalisisSalud, Certeza, NivelHallazgo } from '../salud/analisis'
 	import Icon from './Icon.svelte'
 	import type { NombreIcono } from './iconos'
 	import Thing from './Thing.svelte'
@@ -82,6 +82,19 @@
 				return 'bg-emerald-500'
 		}
 	}
+
+	const ESTILO_CERTEZA: Record<Certeza, { pill: string; texto: string }> = {
+		alta: { pill: 'bg-rose-100 text-rose-700', texto: 'Compatibilidad alta' },
+		media: { pill: 'bg-amber-100 text-amber-700', texto: 'Compatibilidad media' },
+		baja: { pill: 'bg-neutral-100 text-neutral-600', texto: 'Compatibilidad baja' }
+	}
+
+	const ETIQUETA_NIVEL: Record<NivelHallazgo, string> = {
+		ok: 'Sin alteración',
+		info: 'Informativo',
+		atencion: 'Seguimiento',
+		alerta: 'Revisión'
+	}
 </script>
 
 <div class="rounded-3xl border border-black/5 bg-white/90 p-5 shadow-[0_10px_30px_-20px_rgba(0,0,0,0.35)] backdrop-blur sm:p-6">
@@ -121,7 +134,7 @@
 			Este paciente aún no tiene resultados emitidos de exámenes analizables (cuadro hemático, perfil lipídico,
 			parcial de orina, coprológico, frotis o valoraciones). El análisis aparecerá cuando existan.
 		</p>
-	{:else if analisis.items.length === 0}
+	{:else if analisis.items.length === 0 && analisis.posibles.length === 0}
 		<p class="mt-4 flex items-center gap-1.5 text-[13px] font-semibold text-emerald-700">
 			<Icon nombre="check" tam={15} />
 			Sin alteraciones relevantes en los resultados analizados.
@@ -162,8 +175,58 @@
 			{/each}
 		</div>
 
+		{#if analisis.posibles.length > 0}
+			<div class="mt-4 rounded-2xl border border-violet-100 bg-violet-50/60 p-3.5">
+				<p class="flex flex-wrap items-center gap-2 text-[13px] font-extrabold text-violet-900">
+					<Icon nombre="escudo" tam={15} />
+					Posibles enfermedades compatibles
+					<span class="rounded-full bg-violet-200/70 px-2 py-0.5 text-[10px] font-bold text-violet-800">
+						{analisis.posibles.length}
+					</span>
+				</p>
+				<p class="mt-0.5 text-[11px] text-violet-700/80">
+					Orientación automática a partir del patrón de resultados. <strong>No es un diagnóstico</strong>: el
+					profesional de la salud decide.
+				</p>
+				<ul class="mt-2.5 space-y-2">
+					{#each analisis.posibles as p (p.id)}
+						{@const cert = ESTILO_CERTEZA[p.certeza]}
+						<li class="rounded-xl border border-violet-100 bg-white p-3">
+							<div class="flex flex-wrap items-center gap-1.5">
+								<span class="text-[13px] font-bold text-neutral-800">{p.nombre}</span>
+								<span class="rounded-full px-2 py-0.5 text-[10px] font-bold {cert.pill}">{cert.texto}</span>
+								<span class="rounded-full px-2 py-0.5 text-[10px] font-bold {estiloNivel[p.nivel].pill}">
+									{ETIQUETA_NIVEL[p.nivel]}
+								</span>
+							</div>
+							{#if p.sustento.length > 0}
+								<ul class="mt-1.5 space-y-0.5">
+									{#each p.sustento as s}
+										<li class="flex items-start gap-1.5 text-[11px] text-neutral-500">
+											<span class={"mt-1.5 h-1 w-1 shrink-0 rounded-full " + dotHallazgo(p.nivel)}></span>
+											<span>{s}</span>
+										</li>
+									{/each}
+								</ul>
+							{/if}
+							{#if p.confirmar}
+								<p class="mt-1.5 text-[11px] leading-snug text-neutral-600">
+									<span class="font-bold">Para confirmar o descartar:</span>
+									{p.confirmar}
+								</p>
+							{/if}
+							{#if p.examenes.length > 0}
+								<p class="mt-1 text-[10px] text-neutral-400">Según: {p.examenes.join(' · ')}</p>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			</div>
+		{/if}
+
 		<p class="mt-3 text-[11px] italic leading-snug text-neutral-400">
-			Análisis automático con rangos de referencia generales para adultos. No sustituye la valoración del
+			Análisis automático con rangos de referencia generales para adultos. Las posibles enfermedades son
+			sospechas orientativas derivadas de los resultados (nunca un diagnóstico). No sustituye la valoración del
 			profesional de la salud.
 		</p>
 	{/if}

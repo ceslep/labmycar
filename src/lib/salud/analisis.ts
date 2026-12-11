@@ -4,9 +4,28 @@
  * Lógica pura (sin UI/Svelte) para poder probarla con `npm test`.
  * Usa rangos de referencia habituales para adultos. NO sustituye el criterio
  * del profesional de salud: en la UI se mostrará un aviso.
+ *
+ * Además de los hallazgos por examen, agrega `posibles`: enfermedades
+ * compatibles con el patrón de resultados (ver `enfermedades.ts`).
  */
 
-export type NivelHallazgo = 'ok' | 'info' | 'atencion' | 'alerta'
+// Nota: las rutas internas de este módulo llevan la extensión `.ts` porque
+// `node --test` ejecuta el TS nativo y exige extensiones explícitas.
+import { posiblesEnfermedades, type PosibleEnfermedad } from './enfermedades.ts'
+import {
+	enRango,
+	esMujer,
+	esNegativo,
+	esPositivo,
+	num,
+	val,
+	type NivelHallazgo
+} from './valores.ts'
+
+// Se reexportan para que los consumidores sigan importándolas desde aquí.
+export { enRango, esMujer, esNegativo, esPositivo, num, referenciaNumerica, evaluarReferencia } from './valores.ts'
+export type { NivelHallazgo } from './valores.ts'
+export type { Certeza, PosibleEnfermedad } from './enfermedades.ts'
 
 export interface Hallazgo {
 	nivel: NivelHallazgo
@@ -40,52 +59,12 @@ export interface AnalisisSalud {
 	nivel: NivelHallazgo
 	/** Frase corta de síntesis. */
 	resumen: string
+	/** Posibles enfermedades compatibles con el patrón (orientativo, no diagnóstico). */
+	posibles: PosibleEnfermedad[]
 }
 
 // ---------------------------------------------------------------------------
-// Utilidades de normalización
-
-/** Extrae el primer número de una cadena (acepta coma decimal y símbolos). */
-export function num(v: unknown): number | null {
-	if (v === null || v === undefined) return null
-	const s = String(v)
-		.trim()
-		.replace(/[^0-9.,-]/g, '')
-		.replace(',', '.')
-	if (!s) return null
-	const n = Number(s)
-	return Number.isFinite(n) ? n : null
-}
-
-/** ¿La cadena expresa presencia/positivo? ("Positivo", "++", "Reactivo", "Presente", "SI"). */
-export function esPositivo(v: unknown): boolean {
-	if (v === null || v === undefined) return false
-	const s = String(v).trim().toLowerCase()
-	if (!s) return false
-	if (/(^|[^a-z])(no|neg|ausente|no se observa|sin)\b/.test(s)) return false
-	return /positiv|\+\+|reactiv|presente|anormal|^si$|^\+\b|trazas/.test(s)
-}
-
-/** ¿El texto parece un resultado negativo explícito? */
-export function esNegativo(v: unknown): boolean {
-	if (v === null || v === undefined) return false
-	const s = String(v).trim().toLowerCase()
-	return /negativ|no reactiv|ausente|no se observa|^no$|^sin\b/.test(s)
-}
-
-/** Clasifica un número dentro de [min,max]. */
-export function enRango(n: number | null, min: number, max: number): 'bajo' | 'ok' | 'alto' {
-	if (n === null) return 'ok'
-	if (n < min) return 'bajo'
-	if (n > max) return 'alto'
-	return 'ok'
-}
-
-/** Detecta género femenino a partir de la columna genero ("F", "Femenino", "Mujer"). */
-export function esMujer(genero?: string | null): boolean {
-	const g = (genero ?? '').trim().toLowerCase()
-	return g.startsWith('f') || g.includes('femenin') || g.includes('mujer')
-}
+// Utilidades de normalización (en `valores.ts`; se reexportan arriba)
 
 /** Nivel global a partir de una lista de hallazgos. */
 export function nivelDeHallazgos(hs: Hallazgo[]): NivelHallazgo {
@@ -111,15 +90,6 @@ export function fraseNivel(n: NivelHallazgo): string {
 // ---------------------------------------------------------------------------
 // Análisis por tipo
 
-function v(fila: Record<string, unknown> | null | undefined, claves: string[]): unknown {
-	if (!fila) return null
-	for (const c of claves) {
-		const val = fila[c]
-		if (val !== null && val !== undefined && String(val).trim() !== '') return val
-	}
-	return null
-}
-
 function add(hs: Hallazgo[], nivel: NivelHallazgo, mensaje: string, detalle?: string): void {
 	if (nivel === 'ok') return
 	hs.push({ nivel, mensaje, detalle })
@@ -129,14 +99,14 @@ function add(hs: Hallazgo[], nivel: NivelHallazgo, mensaje: string, detalle?: st
 export function analizarTipo5(fila: Record<string, unknown> | null | undefined, genero?: string | null): Hallazgo[] {
 	const hs: Hallazgo[] = []
 	const mujer = esMujer(genero)
-	const wbc = num(v(fila, ['WBC', 'leucocitos']))
-	const hgb = num(v(fila, ['HGB', 'hemoglobina']))
-	const hct = num(v(fila, ['HCT', 'hematocrito']))
-	const plt = num(v(fila, ['PLT', 'plaquetas']))
-	const mcv = num(v(fila, ['MCV']))
-	const mch = num(v(fila, ['MCH']))
-	const mchc = num(v(fila, ['MCHC']))
-	const rbc = num(v(fila, ['RBC', 'eritrocitos']))
+	const wbc = num(val(fila, ['WBC', 'leucocitos']))
+	const hgb = num(val(fila, ['HGB', 'hemoglobina']))
+	const hct = num(val(fila, ['HCT', 'hematocrito']))
+	const plt = num(val(fila, ['PLT', 'plaquetas']))
+	const mcv = num(val(fila, ['MCV']))
+	const mch = num(val(fila, ['MCH']))
+	const mchc = num(val(fila, ['MCHC']))
+	const rbc = num(val(fila, ['RBC', 'eritrocitos']))
 
 	// Serie roja (rangos según sexo)
 	if (hgb !== null) {
@@ -182,11 +152,11 @@ export function analizarTipo5(fila: Record<string, unknown> | null | undefined, 
 /** Perfil lipídico (tipo 8). */
 export function analizarTipo8(fila: Record<string, unknown> | null | undefined): Hallazgo[] {
 	const hs: Hallazgo[] = []
-	const col = num(v(fila, ['colesterol_total', 'colesterol']))
-	const hdl = num(v(fila, ['colesterol_hdl', 'hdl']))
-	const ldl = num(v(fila, ['colesterol_ldl', 'ldl']))
-	const vldl = num(v(fila, ['colesterol_vldl', 'vldl']))
-	const trig = num(v(fila, ['trigliceridos']))
+	const col = num(val(fila, ['colesterol_total', 'colesterol']))
+	const hdl = num(val(fila, ['colesterol_hdl', 'hdl']))
+	const ldl = num(val(fila, ['colesterol_ldl', 'ldl']))
+	const vldl = num(val(fila, ['colesterol_vldl', 'vldl']))
+	const trig = num(val(fila, ['trigliceridos']))
 
 	if (col !== null) {
 		if (col >= 240) add(hs, 'alerta', `Colesterol total alto (${col} mg/dL).`, 'Referencia: <200 (deseable)')
@@ -211,8 +181,8 @@ export function analizarTipo8(fila: Record<string, unknown> | null | undefined):
 /** Parcial de orina (tipo 3). */
 export function analizarTipo3(fila: Record<string, unknown> | null | undefined): Hallazgo[] {
 	const hs: Hallazgo[] = []
-	const densidad = num(v(fila, ['densidad']))
-	const ph = num(v(fila, ['ph']))
+	const densidad = num(val(fila, ['densidad']))
+	const ph = num(val(fila, ['ph']))
 	if (densidad !== null) {
 		if (densidad < 1.005) add(hs, 'atencion', `Densidad urinaria baja (${densidad}).`, 'Referencia: 1.005–1.030')
 		else if (densidad > 1.03) add(hs, 'atencion', `Densidad urinaria alta (${densidad}).`, 'Referencia: 1.005–1.030')
@@ -220,15 +190,15 @@ export function analizarTipo3(fila: Record<string, unknown> | null | undefined):
 	if (ph !== null && (ph < 4.5 || ph > 8)) {
 		add(hs, 'atencion', `pH urinario ${ph} fuera del rango habitual.`, 'Referencia: 4.5–8')
 	}
-	if (esPositivo(v(fila, ['nitritos']))) add(hs, 'alerta', 'Nitritos positivos: posible infección urinaria bacteriana.')
-	if (esPositivo(v(fila, ['leucocitos', 'leucocitosm']))) add(hs, 'atencion', 'Leucocitos presentes en orina: posible infección/inflamación.')
-	if (esPositivo(v(fila, ['proteinas']))) add(hs, 'atencion', 'Proteínas en orina (proteinuria); requiere valoración.')
-	if (esPositivo(v(fila, ['glucosa']))) add(hs, 'alerta', 'Glucosa en orina: posible elevación de glicemia; requiere control.')
-	if (esPositivo(v(fila, ['cuerpos_cetonicos']))) add(hs, 'atencion', 'Cuerpos cetónicos positivos en orina.')
-	if (esPositivo(v(fila, ['sangre_hemolizada', 'sangre_no_hemolizada', 'eritrocitos']))) add(hs, 'alerta', 'Sangre/eritrocitos en orina (hematuria); requiere valoración.')
-	if (esPositivo(v(fila, ['bilirrubina']))) add(hs, 'atencion', 'Bilirrubina en orina (referencia: negativa).')
-	if (esPositivo(v(fila, ['urobilinogeno']))) add(hs, 'info', 'Urobilinógeno aumentado en orina.')
-	if (esPositivo(v(fila, ['cilindros_hialinos', 'cilindros_granulosos']))) add(hs, 'info', 'Cilindros presentes en orina.')
+	if (esPositivo(val(fila, ['nitritos']))) add(hs, 'alerta', 'Nitritos positivos: posible infección urinaria bacteriana.')
+	if (esPositivo(val(fila, ['leucocitos', 'leucocitosm']))) add(hs, 'atencion', 'Leucocitos presentes en orina: posible infección/inflamación.')
+	if (esPositivo(val(fila, ['proteinas']))) add(hs, 'atencion', 'Proteínas en orina (proteinuria); requiere valoración.')
+	if (esPositivo(val(fila, ['glucosa']))) add(hs, 'alerta', 'Glucosa en orina: posible elevación de glicemia; requiere control.')
+	if (esPositivo(val(fila, ['cuerpos_cetonicos']))) add(hs, 'atencion', 'Cuerpos cetónicos positivos en orina.')
+	if (esPositivo(val(fila, ['sangre_hemolizada', 'sangre_no_hemolizada', 'eritrocitos']))) add(hs, 'alerta', 'Sangre/eritrocitos en orina (hematuria); requiere valoración.')
+	if (esPositivo(val(fila, ['bilirrubina']))) add(hs, 'atencion', 'Bilirrubina en orina (referencia: negativa).')
+	if (esPositivo(val(fila, ['urobilinogeno']))) add(hs, 'info', 'Urobilinógeno aumentado en orina.')
+	if (esPositivo(val(fila, ['cilindros_hialinos', 'cilindros_granulosos']))) add(hs, 'info', 'Cilindros presentes en orina.')
 	return hs
 }
 
@@ -254,7 +224,7 @@ export function analizarTipo4(fila: Record<string, unknown> | null | undefined):
 		if (esPositivo(fila[clave])) add(hs, 'alerta', `${nombre}: hallazgo parasitario en heces.`, `Observado: ${String(fila[clave])}`)
 	}
 	if (esPositivo(fila['sangre_oculta'])) add(hs, 'alerta', 'Sangre oculta positiva en heces; requiere valoración.')
-	if (esPositivo(v(fila, ['lecucocitos', 'leucocitos']))) add(hs, 'atencion', 'Leucocitos en heces: posible proceso inflamatorio/infeccioso.')
+	if (esPositivo(val(fila, ['lecucocitos', 'leucocitos']))) add(hs, 'atencion', 'Leucocitos en heces: posible proceso inflamatorio/infeccioso.')
 	return hs
 }
 
@@ -262,12 +232,12 @@ export function analizarTipo4(fila: Record<string, unknown> | null | undefined):
 export function analizarTipo6(fila: Record<string, unknown> | null | undefined): Hallazgo[] {
 	const hs: Hallazgo[] = []
 	if (!fila) return hs
-	if (esPositivo(v(fila, ['trichonomas_vaginales', 'trichomonas']))) add(hs, 'alerta', 'Trichomonas vaginalis: infección por tricomoniasis.')
-	if (esPositivo(v(fila, ['blastoconidias', 'seudomicelios', 'candida']))) add(hs, 'alerta', 'Levaduras/blastoconidias o seudomicelios: sugiere candidiasis vaginal.')
-	if (esPositivo(v(fila, ['celulas_guia1', 'celulas_guia2']))) add(hs, 'alerta', 'Células guía: sugiere vaginosis bacteriana.')
-	if (esPositivo(v(fila, ['gardnerella_sp']))) add(hs, 'atencion', 'Gardnerella presente: posible vaginosis bacteriana.')
-	if (esPositivo(v(fila, ['prueba_de_aminas']))) add(hs, 'atencion', 'Prueba de aminas positiva: sugiere vaginosis bacteriana.')
-	if (esPositivo(v(fila, ['pmn', 'pmnx']))) add(hs, 'info', 'Polimorfonucleares (leucocitos) aumentados en frotis.')
+	if (esPositivo(val(fila, ['trichonomas_vaginales', 'trichomonas']))) add(hs, 'alerta', 'Trichomonas vaginalis: infección por tricomoniasis.')
+	if (esPositivo(val(fila, ['blastoconidias', 'seudomicelios', 'candida']))) add(hs, 'alerta', 'Levaduras/blastoconidias o seudomicelios: sugiere candidiasis vaginal.')
+	if (esPositivo(val(fila, ['celulas_guia1', 'celulas_guia2']))) add(hs, 'alerta', 'Células guía: sugiere vaginosis bacteriana.')
+	if (esPositivo(val(fila, ['gardnerella_sp']))) add(hs, 'atencion', 'Gardnerella presente: posible vaginosis bacteriana.')
+	if (esPositivo(val(fila, ['prueba_de_aminas']))) add(hs, 'atencion', 'Prueba de aminas positiva: sugiere vaginosis bacteriana.')
+	if (esPositivo(val(fila, ['pmn', 'pmnx']))) add(hs, 'info', 'Polimorfonucleares (leucocitos) aumentados en frotis.')
 	return hs
 }
 
@@ -277,7 +247,7 @@ export function analizarTipo6(fila: Record<string, unknown> | null | undefined):
  */
 export function analizarTipo12(fila: Record<string, unknown> | null | undefined, constante?: string): Hallazgo[] {
 	const hs: Hallazgo[] = []
-	const valor = String(v(fila, ['valoracion']) ?? '').trim()
+	const valor = String(val(fila, ['valoracion']) ?? '').trim()
 	if (!valor) return hs
 	const constRef = String(constante ?? '').trim()
 	// Cualitativos comunes
@@ -340,8 +310,8 @@ export function analizarResultado(r: ResultadoParaAnalisis, genero?: string | nu
 
 /** Analiza varios resultados (puede incluir varios del mismo tipo) y agrega. */
 export function analizarSalud(items: ResultadoParaAnalisis[], genero?: string | null): AnalisisSalud {
-	const porExamen: AnalisisPorExamen[] = items
-		.filter((i) => i && i.tipo && i.fila)
+	const analizables = (items ?? []).filter((i) => i && i.tipo && i.fila)
+	const porExamen: AnalisisPorExamen[] = analizables
 		.map((i) => ({
 			tipo: i.tipo,
 			examen: i.examen ?? `Examen tipo ${i.tipo}`,
@@ -351,10 +321,17 @@ export function analizarSalud(items: ResultadoParaAnalisis[], genero?: string | 
 		.filter((a) => a.hallazgos.length > 0)
 
 	const todos = porExamen.flatMap((a) => a.hallazgos)
-	const nivel = nivelDeHallazgos(todos)
+	// Las sospechas también cuentan para el nivel global (p. ej. un patrón que
+	// solo se ve al combinar exámenes).
+	const posibles = posiblesEnfermedades(analizables, genero)
+	const nivel = nivelDeHallazgos([
+		...todos,
+		...posibles.map((p) => ({ nivel: p.nivel, mensaje: p.nombre }))
+	])
 	return {
 		items: porExamen,
 		nivel,
-		resumen: fraseNivel(nivel)
+		resumen: fraseNivel(nivel),
+		posibles
 	}
 }
